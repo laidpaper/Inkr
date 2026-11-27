@@ -52,4 +52,15 @@
 - With a dark theme the native Windows title bar stays light; the custom title bar (P8) resolves it.
 - The blank page is white in dark mode (WebView2 default background); a themed new-tab page comes
   later.
-- **Fonts (PD.2) not done**: needs downloading Inter and Newsreader (permission pending).
+- ~~Fonts (PD.2) not done~~ — **done** after the user approved the download (see below).
+
+## Fonts (PD.2), done 2026-11-27 after the user approved the download
+- Source: the official `google/fonts` repo, `ofl/inter/Inter[opsz,wght].ttf` (876,576 B) and
+  `ofl/newsreader/Newsreader[opsz,wght].ttf` (451,664 B), plus each family's `OFL.txt`
+  (SIL OFL 1.1). Sizes matched GitHub's file listing; both are TrueType with an `fvar` table.
+  Stored as `assets/fonts/{Inter,Newsreader}-Variable.ttf` and `*-OFL.txt`. Italics skipped.
+- Loaded at startup by `ui::fonts::load` (`cx.text_system().add_fonts`); `theme::SANS = "Inter"`,
+  `SERIF = "Newsreader"`.
+- **Variable fonts work in GPUI/DirectWrite:** a temporary sample page showed visibly different
+  400 / 500 / 700 weights for both families, so no static Regular/Medium fallback is needed.
+- Binary size impact in `perf.md`.

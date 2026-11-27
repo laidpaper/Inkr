@@ -6636,6 +6636,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui-component",
+ "tracing",
  "vbrowser-core",
 ]
 

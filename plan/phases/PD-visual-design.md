@@ -18,14 +18,14 @@ spec's metrics and component states.
 - [x] User approved the look (2026-11-27).
 
 ### PD.2 Fonts
-- [ ] Download **Newsreader** (variable, with `opsz` axis) and **Inter** (variable) TTFs from their
+- [x] Download **Newsreader** (variable, with `opsz` axis) and **Inter** (variable) TTFs from their
       official Google Fonts GitHub repos into `assets/fonts/`, with each `OFL.txt`.
-- [ ] Load at startup, before opening the window:
+- [x] Load at startup, before opening the window:
       `cx.text_system().add_fonts(vec![Cow::Borrowed(include_bytes!("../../../assets/fonts/…"))])`.
-- [ ] Verify in the running app that weights 400 and 500 render for both families. If the variable
+- [x] Verify in the running app that weights 400 and 500 render for both families. If the variable
       fonts don't render weights correctly in GPUI, bundle static Regular + Medium instead and
       note it in `plan/notes/`.
-- [ ] Record the binary size increase in `plan/notes/perf.md` (expected ≈ 1–1.5 MB).
+- [x] Record the binary size increase in `plan/notes/perf.md` (expected ≈ 1–1.5 MB).
 
 ### PD.3 Icons
 - [x] Copy the Lucide SVGs listed in spec §6 into `assets/icons/`, set `stroke-width="1.6"`,
@@ -54,6 +54,6 @@ spec's metrics and component states.
 
 ## Acceptance
 - [ ] App chrome uses Paper colors in Windows light mode and Ink in dark mode, switching live.
-- [ ] Inter renders for UI text; Newsreader renders on a test heading.
+- [x] Inter renders for UI text; Newsreader renders on a test heading.
 - [ ] Icons render crisply at 14/16/18 px at 100% and 150% display scale.
 - [x] No color literals outside `crates/ui/src/theme.rs`.

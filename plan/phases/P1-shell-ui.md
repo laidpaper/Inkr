@@ -22,7 +22,7 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 > **Superseded by phase PD** (`plan/phases/PD-visual-design.md`). Do PD.2–PD.5 here. All
 > sizes, colors, fonts and component states in 1.3–1.5 come from `plan/design/design-spec.md`
 > (e.g. tab strip 44 / tabs 36, toolbar 52, omnibox pill 38) — not the older numbers below.
-- [ ] Theme tokens, fonts, icons and light/dark switching done per PD.
+- [x] Theme tokens, fonts, icons and light/dark switching done per PD. _(Live switch of the Windows setting still to be tried by hand.)_
 
 ### 1.3 Tab strip (`ui::tab_strip`)
 - [x] Horizontal list of tabs: favicon (placeholder dot until P2), title (ellipsis), close

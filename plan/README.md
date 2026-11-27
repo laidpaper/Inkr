@@ -36,8 +36,8 @@ A fast, lightweight desktop browser for Windows.
 | Phase | File | Status |
 |---|---|---|
 | P0 — Bootstrap & spike | [phases/P0-bootstrap-spike.md](phases/P0-bootstrap-spike.md) | ✅ Done |
-| PD — Visual design ("Paper & Ink") | [phases/PD-visual-design.md](phases/PD-visual-design.md) | 🟨 Icons, tokens, theme done; **fonts (PD.2) waiting for download approval** |
-| P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | 🟨 Chrome, navigation and shortcuts built and tested; open: Ctrl+L check, live theme switch, fonts (1.2) |
+| PD — Visual design ("Paper & Ink") | [phases/PD-visual-design.md](phases/PD-visual-design.md) | 🟨 Fonts, icons, tokens, theme done; open: live light/dark switch, 125/150% scale, mockup side-by-side |
+| P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | 🟨 Built and tested by driving the app; open: Ctrl+L / shortcuts by real keyboard, live theme switch |
 | P2 — Multi-tab engine | [phases/P2-multi-tab-engine.md](phases/P2-multi-tab-engine.md) | ⬜ Not started |
 | P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | ⬜ Not started |
 | P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | ⬜ Not started |

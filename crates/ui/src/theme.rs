@@ -4,10 +4,10 @@
 use gpui::{px, rgb, rgba, App, Global, Hsla, Window, WindowAppearance};
 use gpui_component::Theme;
 
-/// Font families. The spec wants Inter (sans) and Newsreader (serif); until those are bundled
-/// (PD.2) these are the spec's own fallbacks, so changing them is a one-line edit here.
-pub const SANS: &str = "Segoe UI";
-pub const SERIF: &str = "Georgia";
+/// Font families (bundled, see `fonts.rs`). If loading ever fails, GPUI falls back to a system
+/// font; the spec's fallbacks are Segoe UI (sans) and Georgia (serif).
+pub const SANS: &str = "Inter";
+pub const SERIF: &str = "Newsreader";
 
 /// Layout metrics, logical px (spec §4).
 pub mod metrics {

@@ -53,6 +53,7 @@ fn main() {
         .with_assets(vbrowser_ui::icons::Assets)
         .run(|cx: &mut App| {
             gpui_component::init(cx);
+            vbrowser_ui::fonts::load(cx);
             vbrowser_ui::theme::init(cx);
             keymap::bind(cx);
 
