@@ -10,19 +10,21 @@ use vbrowser_core::RectI32;
 use webview2_com::{
     take_pwstr, CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, DocumentTitleChangedEventHandler,
-    Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler,
+    FocusChangedEventHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
 };
 use windows::{
-    core::{HSTRING, PCWSTR, PWSTR},
-    Win32::Foundation::{HWND, RECT},
+    core::{BOOL, PCWSTR, PWSTR},
+    Win32::{
+        Foundation::{HWND, RECT},
+        UI::Input::KeyboardAndMouse::SetFocus,
+    },
 };
 
 use super::util::{com_err, hstring, hwnd_from_raw, init_com};
 use crate::{EngineError, EngineEvent};
 
-const START_URL: &str = "https://example.com";
-
-/// Owns the WebView2 environment and (in P0) a single page. Cheap to clone; all clones share
+/// Owns the WebView2 environment and (until P2) a single page. Cheap to clone; all clones share
 /// state. Must be created and used on the GPUI main thread only.
 #[derive(Clone)]
 pub struct EngineHost {
@@ -36,6 +38,18 @@ struct Shared {
     page: Option<Page>,
     /// Last bounds requested by the app; replayed once the controller exists.
     bounds: Option<RectI32>,
+    /// Navigation requested before the page existed; replayed once it does.
+    pending_url: Option<String>,
+}
+
+/// Which `ICoreWebView2` event a registration token belongs to.
+#[derive(Clone, Copy)]
+enum Handler {
+    Title,
+    NavigationStarting,
+    NavigationCompleted,
+    Source,
+    History,
 }
 
 /// A live page. Doubles as a cleanup guard: it is built up step by step in
@@ -44,8 +58,8 @@ struct Shared {
 struct Page {
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
-    title_token: Option<i64>,
-    nav_token: Option<i64>,
+    webview_tokens: Vec<(Handler, i64)>,
+    got_focus_token: Option<i64>,
 }
 
 impl Drop for Page {
@@ -53,11 +67,17 @@ impl Drop for Page {
         // SAFETY: both interfaces are valid (we hold references) and this runs on the thread
         // that created them; failures here only mean the page is already gone.
         unsafe {
-            if let Some(token) = self.title_token {
-                let _ = self.webview.remove_DocumentTitleChanged(token);
+            for (handler, token) in &self.webview_tokens {
+                let _ = match handler {
+                    Handler::Title => self.webview.remove_DocumentTitleChanged(*token),
+                    Handler::NavigationStarting => self.webview.remove_NavigationStarting(*token),
+                    Handler::NavigationCompleted => self.webview.remove_NavigationCompleted(*token),
+                    Handler::Source => self.webview.remove_SourceChanged(*token),
+                    Handler::History => self.webview.remove_HistoryChanged(*token),
+                };
             }
-            if let Some(token) = self.nav_token {
-                let _ = self.webview.remove_NavigationCompleted(token);
+            if let Some(token) = self.got_focus_token {
+                let _ = self.controller.remove_GotFocus(token);
             }
             let _ = self.controller.Close();
         }
@@ -81,6 +101,7 @@ impl EngineHost {
             env: None,
             page: None,
             bounds: None,
+            pending_url: None,
         }));
         create_environment(user_data_dir, Rc::downgrade(&shared))?;
         Ok(Self { shared })
@@ -100,6 +121,72 @@ impl EngineHost {
         };
         if let Some(controller) = controller {
             apply_bounds(&controller, rect);
+        }
+    }
+
+    /// Navigates to `url` (must carry a scheme). Before the page exists the last request is
+    /// remembered and replayed.
+    pub fn navigate(&self, url: &str) {
+        let Some(webview) = self.webview() else {
+            self.shared.borrow_mut().pending_url = Some(url.to_owned());
+            return;
+        };
+        let url = hstring(url);
+        // SAFETY: `webview` is a live interface on its creating thread; `url` outlives the call.
+        if let Err(e) = unsafe { webview.Navigate(&url) } {
+            tracing::warn!(error = %e, %url, "Navigate failed");
+        }
+    }
+
+    pub fn go_back(&self) {
+        // SAFETY: `w` is a live interface on its creating thread.
+        self.with_webview("GoBack", |w| unsafe { w.GoBack() });
+    }
+
+    pub fn go_forward(&self) {
+        // SAFETY: `w` is a live interface on its creating thread.
+        self.with_webview("GoForward", |w| unsafe { w.GoForward() });
+    }
+
+    pub fn reload(&self) {
+        // SAFETY: `w` is a live interface on its creating thread.
+        self.with_webview("Reload", |w| unsafe { w.Reload() });
+    }
+
+    pub fn stop(&self) {
+        // SAFETY: `w` is a live interface on its creating thread.
+        self.with_webview("Stop", |w| unsafe { w.Stop() });
+    }
+
+    /// Moves Win32 keyboard focus from the page back to the GPUI window, so typing goes to GPUI
+    /// widgets (e.g. the omnibox) instead of the page.
+    pub fn release_focus(&self) {
+        let parent = self.shared.borrow().parent;
+        // SAFETY: `parent` is the GPUI window's HWND, owned by this thread's message loop.
+        if let Err(e) = unsafe { SetFocus(Some(parent)) } {
+            tracing::warn!(error = %e, "SetFocus on the parent window failed");
+        }
+    }
+
+    fn webview(&self) -> Option<ICoreWebView2> {
+        self.shared
+            .borrow()
+            .page
+            .as_ref()
+            .map(|p| p.webview.clone())
+    }
+
+    /// Runs `f` on the page's webview if it exists, logging (not propagating) failures.
+    fn with_webview(
+        &self,
+        what: &'static str,
+        f: impl FnOnce(&ICoreWebView2) -> windows::core::Result<()>,
+    ) {
+        if let Some(webview) = self.webview() {
+            // The borrow on `shared` is already released here, so re-entrant events are fine.
+            if let Err(e) = f(&webview) {
+                tracing::warn!(error = %e, "{what} failed");
+            }
         }
     }
 }
@@ -200,6 +287,23 @@ fn create_controller(env: &ICoreWebView2Environment, parent: HWND, weak: Weak<Re
     }
 }
 
+/// Reads a CoTaskMem string out-parameter into a `String` (frees the original).
+fn read_string(
+    get: impl FnOnce(&mut PWSTR) -> windows::core::Result<()>,
+) -> windows::core::Result<String> {
+    let mut raw = PWSTR::null();
+    get(&mut raw)?;
+    Ok(take_pwstr(raw))
+}
+
+fn read_bool(
+    get: impl FnOnce(&mut BOOL) -> windows::core::Result<()>,
+) -> windows::core::Result<bool> {
+    let mut raw = BOOL(0);
+    get(&mut raw)?;
+    Ok(raw.as_bool())
+}
+
 fn on_controller_ready(
     controller: ICoreWebView2Controller,
     weak: &Weak<RefCell<Shared>>,
@@ -210,9 +314,9 @@ fn on_controller_ready(
         let _ = unsafe { controller.Close() };
         return Ok(());
     };
-    let (sender, bounds) = {
-        let s = shared.borrow();
-        (s.sender.clone(), s.bounds)
+    let (sender, bounds, pending_url) = {
+        let mut s = shared.borrow_mut();
+        (s.sender.clone(), s.bounds, s.pending_url.take())
     };
 
     // SAFETY: all calls are on live interfaces, on the thread that created them.
@@ -227,65 +331,114 @@ fn on_controller_ready(
     let mut page = Page {
         controller,
         webview,
-        title_token: None,
-        nav_token: None,
+        webview_tokens: Vec::new(),
+        got_focus_token: None,
     };
     if let Some(bounds) = bounds {
         apply_bounds(&page.controller, bounds);
     }
     unsafe { page.controller.SetIsVisible(true)? };
 
-    let title_sender = sender.clone();
-    let title_handler = DocumentTitleChangedEventHandler::create(Box::new(move |webview, _| {
+    // Each handler only sends into the channel; failures to send mean the window is gone.
+    let tx = sender.clone();
+    let handler = DocumentTitleChangedEventHandler::create(Box::new(move |webview, _| {
         let Some(webview) = webview else {
             return Ok(());
         };
-        let mut title = PWSTR::null();
-        // SAFETY: `title` receives a CoTaskMem string that `take_pwstr` copies and frees.
-        unsafe { webview.DocumentTitle(&mut title)? };
-        let title = take_pwstr(title);
+        // SAFETY: `webview` is a live interface for the duration of this callback.
+        let title = read_string(|p| unsafe { webview.DocumentTitle(p) })?;
         tracing::debug!(%title, "title changed");
-        let _ = title_sender.unbounded_send(EngineEvent::TitleChanged(title));
+        let _ = tx.unbounded_send(EngineEvent::TitleChanged(title));
         Ok(())
     }));
     let mut token = 0i64;
-    // SAFETY: handler is ref-counted by COM; the token is removed in `Page::drop`.
+    // SAFETY: handlers are ref-counted by COM; tokens are removed in `Page::drop`.
     unsafe {
         page.webview
-            .add_DocumentTitleChanged(&title_handler, &mut token)?
+            .add_DocumentTitleChanged(&handler, &mut token)?
     };
-    page.title_token = Some(token);
+    page.webview_tokens.push((Handler::Title, token));
 
-    let nav_handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+    let tx = sender.clone();
+    let handler = SourceChangedEventHandler::create(Box::new(move |webview, _| {
+        let Some(webview) = webview else {
+            return Ok(());
+        };
+        // SAFETY: as above.
+        let url = read_string(|p| unsafe { webview.Source(p) })?;
+        tracing::debug!(%url, "url changed");
+        let _ = tx.unbounded_send(EngineEvent::UrlChanged(url));
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { page.webview.add_SourceChanged(&handler, &mut token)? };
+    page.webview_tokens.push((Handler::Source, token));
+
+    let tx = sender.clone();
+    let handler = HistoryChangedEventHandler::create(Box::new(move |webview, _| {
+        let Some(webview) = webview else {
+            return Ok(());
+        };
+        // SAFETY: as above.
+        let can_go_back = read_bool(|b| unsafe { webview.CanGoBack(b) })?;
+        let can_go_forward = read_bool(|b| unsafe { webview.CanGoForward(b) })?;
+        let _ = tx.unbounded_send(EngineEvent::HistoryChanged {
+            can_go_back,
+            can_go_forward,
+        });
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { page.webview.add_HistoryChanged(&handler, &mut token)? };
+    page.webview_tokens.push((Handler::History, token));
+
+    let tx = sender.clone();
+    let handler = NavigationStartingEventHandler::create(Box::new(move |_, _| {
+        let _ = tx.unbounded_send(EngineEvent::LoadingChanged {
+            loading: true,
+            success: None,
+        });
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { page.webview.add_NavigationStarting(&handler, &mut token)? };
+    page.webview_tokens
+        .push((Handler::NavigationStarting, token));
+
+    let tx = sender.clone();
+    let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
         let success = match args {
-            Some(args) => {
-                let mut ok = windows::core::BOOL(0);
-                // SAFETY: `args` is a live event-args interface for this callback.
-                unsafe { args.IsSuccess(&mut ok)? };
-                Some(ok.as_bool())
-            }
+            // SAFETY: `args` is a live event-args interface for this callback.
+            Some(args) => Some(read_bool(|b| unsafe { args.IsSuccess(b) })?),
             None => None,
         };
         tracing::debug!(?success, "navigation completed");
-        let _ = sender.unbounded_send(EngineEvent::LoadingChanged {
+        let _ = tx.unbounded_send(EngineEvent::LoadingChanged {
             loading: false,
             success,
         });
         Ok(())
     }));
     let mut token = 0i64;
-    // SAFETY: as above.
-    unsafe {
-        page.webview
-            .add_NavigationCompleted(&nav_handler, &mut token)?
-    };
-    page.nav_token = Some(token);
+    unsafe { page.webview.add_NavigationCompleted(&handler, &mut token)? };
+    page.webview_tokens
+        .push((Handler::NavigationCompleted, token));
 
-    let url: HSTRING = hstring(START_URL);
-    // SAFETY: `url` outlives the call.
-    unsafe { page.webview.Navigate(&url)? };
+    let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {
+        let _ = sender.unbounded_send(EngineEvent::PageFocused);
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { page.controller.add_GotFocus(&handler, &mut token)? };
+    page.got_focus_token = Some(token);
+
+    if let Some(url) = pending_url {
+        let url = hstring(&url);
+        // SAFETY: `url` outlives the call.
+        unsafe { page.webview.Navigate(&url)? };
+    }
 
     shared.borrow_mut().page = Some(page);
-    tracing::info!("page created, navigating to {START_URL}");
+    tracing::info!("page created");
     Ok(())
 }

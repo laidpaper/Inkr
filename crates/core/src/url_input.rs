@@ -28,6 +28,29 @@ pub fn resolve(text: &str, search_template: &str) -> String {
     search_url(text, search_template)
 }
 
+/// Splits a URL for the unfocused omnibox into `(host, rest)`: `https://` and a lone trailing `/`
+/// are dropped, the host is shown in full-strength text and `rest` (path, query) dimmed.
+/// Other schemes keep their text and are all "host". `None` for an empty or blank page, where the
+/// omnibox shows its placeholder instead.
+pub fn display_parts(url: &str) -> Option<(String, String)> {
+    let url = url.trim();
+    if url.is_empty() || url.eq_ignore_ascii_case("about:blank") {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    let (prefix, rest) = if lower.starts_with("https://") {
+        ("", &url["https://".len()..])
+    } else if lower.starts_with("http://") {
+        ("http://", &url["http://".len()..])
+    } else {
+        return Some((url.to_owned(), String::new()));
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(end);
+    let tail = if tail == "/" { "" } else { tail };
+    Some((format!("{prefix}{host}"), tail.to_owned()))
+}
+
 fn has_known_scheme(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("http://")
@@ -192,5 +215,36 @@ mod tests {
         assert_eq!(percent_encode("~-_."), "~-_.");
         assert_eq!(percent_encode("100%"), "100%25");
         assert_eq!(percent_encode(""), "");
+    }
+
+    #[test]
+    fn display_parts_table() {
+        let cases: &[(&str, Option<(&str, &str)>)] = &[
+            ("", None),
+            ("   ", None),
+            ("about:blank", None),
+            (
+                "https://www.rust-lang.org/learn/get-started",
+                Some(("www.rust-lang.org", "/learn/get-started")),
+            ),
+            ("https://example.com/", Some(("example.com", ""))),
+            ("https://example.com", Some(("example.com", ""))),
+            ("https://example.com/?q=1", Some(("example.com", "/?q=1"))),
+            ("https://example.com?q=1", Some(("example.com", "?q=1"))),
+            ("https://example.com/a/", Some(("example.com", "/a/"))),
+            ("HTTPS://Example.com/x", Some(("Example.com", "/x"))),
+            (
+                "http://localhost:3000/a",
+                Some(("http://localhost:3000", "/a")),
+            ),
+            ("http://192.168.1.1", Some(("http://192.168.1.1", ""))),
+            ("file:///C:/x.html", Some(("file:///C:/x.html", ""))),
+            ("edge://settings", Some(("edge://settings", ""))),
+        ];
+        for (input, expected) in cases {
+            let got = display_parts(input);
+            let expected = expected.map(|(h, r)| (h.to_owned(), r.to_owned()));
+            assert_eq!(got, expected, "input: {input:?}");
+        }
     }
 }

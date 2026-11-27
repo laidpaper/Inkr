@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
 mod browser_window;
-mod popup;
+mod keymap;
 
 use gpui::{
     px, size, App, AppContext as _, Application, Bounds, TitlebarOptions, WindowBounds,
@@ -9,6 +10,7 @@ use gpui::{
 };
 
 use browser_window::BrowserWindow;
+use gpui_component::Root;
 
 /// Debug builds log to the console; release builds (no console) log to a daily rolling file in
 /// `%LOCALAPPDATA%\VBrowser\logs`. The returned guard must live for the whole of `main`.
@@ -47,27 +49,36 @@ fn main() {
     let _log_guard = init_logging();
     tracing::info!("V-Browser starting");
 
-    Application::new().run(|cx: &mut App| {
-        gpui_component::init(cx);
+    Application::new()
+        .with_assets(vbrowser_ui::icons::Assets)
+        .run(|cx: &mut App| {
+            gpui_component::init(cx);
+            vbrowser_ui::theme::init(cx);
+            keymap::bind(cx);
 
-        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-        let result = cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("V-Browser".into()),
+            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            let result = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("V-Browser".into()),
+                        ..Default::default()
+                    }),
+                    window_min_size: Some(size(px(480.), px(320.))),
                     ..Default::default()
-                }),
-                window_min_size: Some(size(px(480.), px(320.))),
-                ..Default::default()
-            },
-            |window, cx| cx.new(|cx| BrowserWindow::new(window, cx)),
-        );
-        if let Err(e) = result {
-            tracing::error!(error = %e, "failed to open main window");
-            cx.quit();
-            return;
-        }
-        cx.activate(true);
-    });
+                },
+                |window, cx| {
+                    let view = cx.new(|cx| BrowserWindow::new(window, cx));
+                    // gpui-component widgets (the omnibox `Input`) require its `Root` as the
+                    // window's first layer.
+                    cx.new(|cx| Root::new(view, window, cx))
+                },
+            );
+            if let Err(e) = result {
+                tracing::error!(error = %e, "failed to open main window");
+                cx.quit();
+                return;
+            }
+            cx.activate(true);
+        });
 }

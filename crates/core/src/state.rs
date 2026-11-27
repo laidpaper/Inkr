@@ -157,9 +157,17 @@ impl BrowserState {
             return;
         };
         match event {
+            EngineEvent::UrlChanged(url) => tab.url.clone_from(url),
             EngineEvent::TitleChanged(title) => tab.title.clone_from(title),
             EngineEvent::LoadingChanged { loading, .. } => tab.loading = *loading,
-            EngineEvent::Failed(_) => {}
+            EngineEvent::HistoryChanged {
+                can_go_back,
+                can_go_forward,
+            } => {
+                tab.can_go_back = *can_go_back;
+                tab.can_go_forward = *can_go_forward;
+            }
+            EngineEvent::PageFocused | EngineEvent::Failed(_) => {}
         }
     }
 }
@@ -406,6 +414,29 @@ mod tests {
         assert_eq!(s.tab(ids[0]).map(|t| t.loading), Some(true));
         assert_eq!(s.tab(ids[1]).map(|t| t.title.as_str()), Some(""));
         assert_eq!(s.tab(ids[1]).map(|t| t.loading), Some(false));
+    }
+
+    #[test]
+    fn apply_url_and_history_events() {
+        let (mut s, ids) = with_tabs(2);
+        s.activate(ids[1]);
+        s.apply(&EngineEvent::UrlChanged("https://new.test/x".into()));
+        s.apply(&EngineEvent::HistoryChanged {
+            can_go_back: true,
+            can_go_forward: false,
+        });
+        let t = s.tab(ids[1]).expect("tab");
+        assert_eq!(t.url, "https://new.test/x");
+        assert!(t.can_go_back && !t.can_go_forward);
+        let other = s.tab(ids[0]).expect("tab");
+        assert_eq!(other.url, "https://a.test");
+        assert!(!other.can_go_back);
+        // Events with no state effect leave the tab untouched.
+        s.apply(&EngineEvent::PageFocused);
+        assert_eq!(
+            s.tab(ids[1]).map(|t| t.url.as_str()),
+            Some("https://new.test/x")
+        );
     }
 
     #[test]

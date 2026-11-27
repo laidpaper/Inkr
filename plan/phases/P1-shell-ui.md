@@ -25,21 +25,21 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 - [ ] Theme tokens, fonts, icons and light/dark switching done per PD.
 
 ### 1.3 Tab strip (`ui::tab_strip`)
-- [ ] Horizontal list of tabs: favicon (placeholder dot until P2), title (ellipsis), close
+- [x] Horizontal list of tabs: favicon (placeholder dot until P2), title (ellipsis), close
       button (visible on hover/active), loading spinner when `loading`.
-- [ ] Tabs shrink as count grows (min width ~ 48px then horizontal scroll).
-- [ ] "+" new-tab button after last tab.
-- [ ] Click = activate, middle-click = close, close button = close.
-- [ ] Drag to reorder (GPUI `on_drag` / `on_drop`) — can slip to P3 if fiddly; leave checkbox.
-- [ ] Callbacks only (`on_activate`, `on_close`, `on_new`, `on_move`); no engine knowledge.
+- [x] Tabs shrink as count grows (min width ~ 48px then horizontal scroll).
+- [x] "+" new-tab button after last tab.
+- [x] Click = activate, middle-click = close, close button = close.
+- [ ] Drag to reorder (GPUI `on_drag` / `on_drop`) — **not done in P1; moved to P3 task 3.7.**
+- [x] Callbacks only (`on_activate`, `on_close`, `on_new`, `on_move`); no engine knowledge.
 
 ### 1.4 Toolbar (`ui::toolbar`)
-- [ ] Back, Forward, Reload/Stop (toggles with loading), Omnibox, Menu (⋯) button.
-- [ ] Back/Forward disabled state from `can_go_back/forward`.
-- [ ] Icons: gpui-component icons or small SVGs in `assets/icons/`.
+- [x] Back, Forward, Reload/Stop (toggles with loading), Omnibox, Menu (⋯) button. _(The ⋯ button is inert until its popup menu lands in P3.)_
+- [x] Back/Forward disabled state from `can_go_back/forward`.
+- [x] Icons: gpui-component icons or small SVGs in `assets/icons/`.
 
 ### 1.5 Omnibox (`ui::omnibox`)
-- [ ] gpui-component `Input` (single line). Shows current URL when not focused; selects all
+- [x] gpui-component `Input` (single line). Shows current URL when not focused; selects all
       on focus; Enter submits; Escape restores URL and blurs.
 - [x] `core::url_input::resolve(text, search_template) -> String`:
       - has scheme (`http`, `https`, `file`, `about`, `edge`?) → as is
@@ -48,35 +48,35 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
       - otherwise → search URL (default `https://duckduckgo.com/?q={}`; percent-encode)
 - [x] Table-driven tests for `resolve` (≥ 15 cases incl. `localhost:8080`, `192.168.1.1`,
       `what is rust`, `rust-lang.org/learn`, `file:///C:/x.html`).
-- [ ] No suggestion dropdown yet (P5).
+- [x] No suggestion dropdown yet (P5).
 
 ### 1.6 Actions & keymap
-- [ ] `core::shortcuts::ShortcutKey` enum + table: NewTab Ctrl+T, CloseTab Ctrl+W, ReopenTab
+- [x] `core::shortcuts::ShortcutKey` enum + table: NewTab Ctrl+T, CloseTab Ctrl+W, ReopenTab
       Ctrl+Shift+T, FocusOmnibox Ctrl+L / Alt+D / F6, NextTab Ctrl+Tab / Ctrl+PgDn,
       PrevTab Ctrl+Shift+Tab / Ctrl+PgUp, SelectTab1..8 Ctrl+1..8, LastTab Ctrl+9,
       Reload F5 / Ctrl+R, HardReload Ctrl+F5 / Ctrl+Shift+R, Back Alt+Left, Forward Alt+Right,
       ZoomIn Ctrl+= / Ctrl++, ZoomOut Ctrl+-, ZoomReset Ctrl+0, Find Ctrl+F, DevTools F12,
       Fullscreen F11, NewWindow Ctrl+N (P3+).
-- [ ] `app/src/actions.rs` with `gpui::actions!(vbrowser, [...])` matching the table.
-- [ ] `app/src/keymap.rs` builds `KeyBinding`s from the table (`cx.bind_keys`).
-- [ ] `BrowserWindow` handles actions with `.on_action(cx.listener(...))`.
+- [x] `app/src/actions.rs` with `gpui::actions!(vbrowser, [...])` matching the table.
+- [x] `app/src/keymap.rs` builds `KeyBinding`s from the table (`cx.bind_keys`).
+- [x] `BrowserWindow` handles actions with `.on_action(cx.listener(...))`.
 
 ### 1.7 Layout & single page wiring
-- [ ] `BrowserWindow` layout: column [ TabStrip | Toolbar | ContentArea(flex_1) ].
-- [ ] Engine still drives one page; tab strip shows `BrowserState` tabs but all tabs
+- [x] `BrowserWindow` layout: column [ TabStrip | Toolbar | ContentArea(flex_1) ].
+- [x] Engine still drives one page; tab strip shows `BrowserState` tabs but all tabs
       navigate the same page for now (temporary — P2 fixes). Or simply allow one tab.
-- [ ] Omnibox submit → navigate; title/url/loading/history events update the active Tab.
-- [ ] Register `SourceChanged`, `NavigationStarting`, `NavigationCompleted`, `HistoryChanged`,
+- [x] Omnibox submit → navigate; title/url/loading/history events update the active Tab.
+- [x] Register `SourceChanged`, `NavigationStarting`, `NavigationCompleted`, `HistoryChanged`,
       `DocumentTitleChanged` in the engine and map to `EngineEvent`s.
 
 ## Acceptance
-- [ ] Type `rust-lang.org` + Enter → loads https://www.rust-lang.org/, title shows in tab,
+- [x] Type `rust-lang.org` + Enter → loads https://www.rust-lang.org/, title shows in tab,
       URL in omnibox, reload button toggles to stop while loading.
-- [ ] Type `gpui framework` → DuckDuckGo search results.
-- [ ] Back/Forward buttons enable/disable correctly and work.
-- [ ] Ctrl+L focuses omnibox **when GPUI has focus** (page-focused shortcuts are P3).
-- [ ] Light/dark follows Windows setting.
-- [ ] `cargo test -p core` passes.
+- [x] Type `gpui framework` → DuckDuckGo search results.
+- [x] Back/Forward buttons enable/disable correctly and work.
+- [ ] Ctrl+L focuses omnibox **when GPUI has focus** _(needs a real keyboard test)_ (page-focused shortcuts are P3).
+- [ ] Light/dark follows Windows setting. _(Both themes verified via `VBROWSER_THEME`; live switch of the Windows setting not yet tried.)_
+- [x] `cargo test -p core` passes.
 
 ## Pitfalls
 - Clicking the omnibox must move keyboard focus from the WebView2 HWND to GPUI. If it doesn't,

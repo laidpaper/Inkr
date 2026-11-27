@@ -1,0 +1,55 @@
+# P1 findings (2026-11-27)
+
+## Built
+- `core`: `EngineEvent` (UrlChanged, TitleChanged, LoadingChanged, HistoryChanged, PageFocused,
+  Failed), `BrowserState::apply`, `shortcuts` table (`ShortcutKey`, `SHORTCUT_BINDINGS`),
+  `url_input::{resolve, display_parts}`.
+- `engine`: `EngineHost::{navigate, go_back, go_forward, reload, stop, release_focus}`; handlers for
+  SourceChanged, NavigationStarting/Completed, HistoryChanged, DocumentTitleChanged and the
+  controller's GotFocus. `Page` keeps a token list and removes every handler on drop.
+- `ui`: `theme` (Paper/Ink `Palette`, metrics, type scale, `apply` onto gpui-component's theme),
+  `icons` (Lucide SVGs + `Assets`), `tab_strip`, `toolbar`, `omnibox`.
+- `app`: `actions`, `keymap` (built from the core table), `BrowserWindow` wired to all of it.
+
+## Things that were not in the plan
+- **gpui-component needs its `Root`** as the window's first layer (the `Input` calls
+  `Root::read(window)`); wrapping happens in `main.rs`. Calling `Input::focus` from inside the
+  `BrowserWindow` constructor panics because `Root` does not exist yet — initial focus is deferred
+  with `cx.defer_in`.
+- **`Input` has 12px side padding**; the omnibox cancels it with a `-12px` margin so edited text
+  lines up with the idle text.
+- **Select-all on focus** must happen on `InputEvent::Focus`; dispatching `SelectAll` right after
+  `focus()` does not reach the input (the new text was appended to the old URL).
+- WebView2 reports the title `about:blank` for the blank page; the app shows "New tab" for
+  `NEW_TAB_URL` regardless of the reported title.
+- "Segoe UI Variable" is not a family name GPUI can resolve (it logs and falls back); `SANS` is
+  `"Segoe UI"` until Inter is bundled.
+- `VBROWSER_THEME=dark|light` (dev override in `theme.rs`) checks both themes without touching the
+  Windows setting.
+- Icons: all but `info` and `circle-x` were taken from the SVGs already inline in
+  `plan/design/mockup.html`; those two are the standard Lucide definitions. No download needed.
+
+## Verified (by driving the real app: posted window messages to its own HWND, capturing only its
+## window rectangle — screenshots in `plan/design/screenshots/`)
+- Type `rust-lang.org` + Enter → loads; tab shows title (ellipsis), omnibox shows `rust-lang.org`
+  (host full-strength, path dimmed), lock icon, window title updates.
+- `gpui framework` → DuckDuckGo results; mid-load capture shows the tab spinner and Reload→Stop.
+- Back works and enables Forward; new tab (+) → "New tab"; clicking tabs switches; × closes;
+  middle-click closes; Escape restores the URL and blurs.
+- Paper (light) and Ink (dark) both render; 6 tabs share the width with separators; 20 tabs hit
+  the 72px minimum.
+
+## Not verified / known gaps
+- **Keyboard shortcuts through a real keyboard** (Ctrl+L/T/W/Tab…). Posted messages can't set
+  modifier state, so only the table (unique, lowercase) and that every binding constructs are
+  unit-tested.
+- Live switching when the Windows light/dark setting changes (`observe_window_appearance` is wired).
+- Display scale 125/150% (only 100% seen).
+- Tab strip: with many tabs the active tab is not scrolled into view (added to P3 task 3.7); the
+  separator beside a hovered tab is not hidden; toolbar icon does not brighten on hover.
+- **Single shared page**: switching tabs navigates the one page to the tab's URL; tab history is
+  not kept per tab and Back can cross tab switches. Fixed by P2.
+- With a dark theme the native Windows title bar stays light; the custom title bar (P8) resolves it.
+- The blank page is white in dark mode (WebView2 default background); a themed new-tab page comes
+  later.
+- **Fonts (PD.2) not done**: needs downloading Inter and Newsreader (permission pending).

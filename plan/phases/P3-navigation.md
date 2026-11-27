@@ -49,7 +49,9 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 - [ ] Page-requested fullscreen (`FullscreenChanged(true)`, e.g. YouTube) → same mode, restore on exit.
 
 ### 3.7 Tab strip polish
-- [ ] Drag to reorder (if not done in P1).
+- [ ] Drag to reorder (not done in P1).
+- [ ] When tabs overflow (minimum width 72), scroll the strip so the active tab is always visible, and keep a way to reach tabs off-screen (found in P1: with 20 tabs the new active tab is scrolled out of view).
+- [ ] Strip polish from P1 review: hide the separator next to a hovered tab; toolbar icon turns `text` on hover (spec §5).
 - [ ] Right-click tab context menu (popup window per ADR-004): Reload, Duplicate, Pin, Mute,
       Close, Close others, Close to the right, Reopen closed tab.
 - [ ] Pinned tabs: icon-only, left-most, not closable by Ctrl+W? (Chrome closes them; follow Chrome.)

@@ -1,0 +1,204 @@
+//! The address bar (spec §5 "Omnibox"). Shows the URL with the host emphasised when idle and a
+//! text input when focused. Emits events; knows nothing about the engine.
+
+use gpui::{
+    div, point, prelude::*, px, App, BoxShadow, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, HighlightStyle, IntoElement, Render, SharedString, StyledText, Subscription, Window,
+};
+use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
+use vbrowser_core::url_input::display_parts;
+
+use crate::{
+    icons::Icon,
+    theme::{metrics, type_scale, PaletteExt as _},
+};
+
+const PLACEHOLDER: &str = "Search or enter address";
+/// Horizontal padding gpui-component's `Input` adds around its text.
+const INPUT_SIDE_PADDING: f32 = 12.0;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OmniboxEvent {
+    /// The user pressed Enter with this text (not yet resolved to a URL).
+    Submit(String),
+    /// The omnibox gave up focus on its own (Enter or Escape); the host should refocus itself.
+    Dismissed,
+    /// The omnibox gained focus; the host should take Win32 focus away from the page.
+    Focused,
+}
+
+pub struct Omnibox {
+    input: Entity<InputState>,
+    /// URL of the active tab, shown when not editing.
+    url: SharedString,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<OmniboxEvent> for Omnibox {}
+
+impl Omnibox {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(PLACEHOLDER));
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |_this: &mut Self,
+             input: &Entity<InputState>,
+             event: &InputEvent,
+             window: &mut Window,
+             cx: &mut Context<Self>| match event {
+                InputEvent::PressEnter { .. } => {
+                    let text = input.read(cx).value().to_string();
+                    cx.emit(OmniboxEvent::Submit(text));
+                    cx.emit(OmniboxEvent::Dismissed);
+                }
+                InputEvent::Focus => {
+                    // Focusing the address bar selects the whole URL. Done here rather than
+                    // right after `focus()`, when the input is guaranteed to be the focused
+                    // element the action is dispatched to.
+                    window.dispatch_action(Box::new(SelectAll), cx);
+                    cx.emit(OmniboxEvent::Focused);
+                    cx.notify();
+                }
+                InputEvent::Blur => cx.notify(),
+                InputEvent::Change => {}
+            },
+        );
+        Self {
+            input,
+            url: SharedString::default(),
+            _subscriptions: vec![subscription],
+        }
+    }
+
+    /// Sets the URL shown when the omnibox is not being edited.
+    pub fn set_url(&mut self, url: &str, cx: &mut Context<Self>) {
+        if self.url != url {
+            self.url = url.to_owned().into();
+            cx.notify();
+        }
+    }
+
+    /// Focuses the omnibox with the full URL selected (Ctrl+L, new tab, click).
+    pub fn focus_and_select(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = if display_parts(&self.url).is_some() {
+            self.url.clone()
+        } else {
+            SharedString::default()
+        };
+        self.input.update(cx, |input, cx| {
+            input.set_value(url, window, cx);
+            input.focus(window, cx);
+        });
+    }
+
+    pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
+        self.input.read(cx).focus_handle(cx).is_focused(window)
+    }
+}
+
+impl Focusable for Omnibox {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+}
+
+impl Render for Omnibox {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = cx.palette().clone();
+        let focused = self.is_focused(window, cx);
+        let parts = display_parts(&self.url);
+
+        let site_icon = match (&parts, self.url.starts_with("https://")) {
+            (None, _) => Icon::Search,
+            (Some(_), true) => Icon::Lock,
+            (Some(_), false) => Icon::Info,
+        };
+        let pill_bg = if focused { p.field_focus } else { p.field };
+
+        // Idle text: host at full strength, path/query dimmed; or the placeholder.
+        let idle_text = match parts {
+            Some((host, rest)) => {
+                let split = host.len();
+                let full = format!("{host}{rest}");
+                let end = full.len();
+                let text = StyledText::new(full);
+                if rest.is_empty() {
+                    text.into_any_element()
+                } else {
+                    text.with_highlights(vec![(
+                        split..end,
+                        HighlightStyle {
+                            color: Some(p.text_3),
+                            ..Default::default()
+                        },
+                    )])
+                    .into_any_element()
+                }
+            }
+            None => div()
+                .text_color(p.text_3)
+                .child(PLACEHOLDER)
+                .into_any_element(),
+        };
+
+        let idle_overlay = div()
+            .id("omnibox-idle")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .bg(pill_bg)
+            .cursor_text()
+            .on_click(cx.listener(|this, _, window, cx| this.focus_and_select(window, cx)))
+            .child(div().truncate().child(idle_text));
+
+        div()
+            .id("omnibox")
+            .on_action(cx.listener(|_, _: &Escape, _window, cx| cx.emit(OmniboxEvent::Dismissed)))
+            .flex_1()
+            .min_w_0()
+            .h(px(metrics::OMNIBOX_HEIGHT))
+            .rounded(px(metrics::OMNIBOX_HEIGHT / 2.))
+            .bg(pill_bg)
+            .border_1()
+            .border_color(if focused { p.accent } else { p.border })
+            .when(focused, |d| {
+                // 3px soft halo outside the border.
+                d.shadow(vec![BoxShadow {
+                    color: p.accent_soft,
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(3.),
+                }])
+            })
+            .pl(px(12.))
+            .pr(px(12.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(type_scale::UI_L))
+            .text_color(p.text)
+            .child(site_icon.svg(metrics::ICON_OMNIBOX, p.text_3))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .child(
+                        // `Input` carries its own 12px side padding; cancel it so the edited
+                        // text lines up exactly with the idle text.
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .mx(px(-INPUT_SIDE_PADDING))
+                            .child(Input::new(&self.input).appearance(false).bordered(false)),
+                    )
+                    .when(!focused, |d| d.child(idle_overlay)),
+            )
+    }
+}
