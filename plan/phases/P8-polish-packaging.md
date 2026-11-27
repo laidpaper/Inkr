@@ -15,7 +15,8 @@ browser registration, crash/log handling.
 - [ ] Changes apply live where possible.
 
 ### 8.2 Custom title bar
-- [ ] Tabs drawn in the title bar area (like Chrome/Edge): GPUI `TitlebarOptions { appears_transparent: true, .. }`
+> **Moved to P1 (task 1.8) by ADR-005.** Only the nice-to-have below stays here.
+- [x] _(done in P1 task 1.8)_ Tabs drawn in the title bar area (like Chrome/Edge): GPUI `TitlebarOptions { appears_transparent: true, .. }`
       and our own min/max/close buttons; dragging empty tab-strip area moves the window;
       double-click maximizes. Check how Zed implements its Windows title bar (window controls,
       `WindowControlArea` / hit-testing) and follow that.

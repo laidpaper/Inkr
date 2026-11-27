@@ -4,13 +4,14 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{
     div, percentage, prelude::*, px, Animation, AnimationExt as _, AnyElement, App, FontWeight,
-    IntoElement, MouseButton, RenderOnce, SharedString, Transformation, Window,
+    IntoElement, MouseButton, RenderOnce, SharedString, Transformation, Window, WindowControlArea,
 };
 use vbrowser_core::TabId;
 
 use crate::{
     icons::Icon,
     theme::{metrics, type_scale, Palette, PaletteExt as _},
+    window_controls::WindowControls,
 };
 
 /// What the strip needs to draw one tab.
@@ -87,33 +88,49 @@ impl RenderOnce for TabStrip {
             .justify_center()
             .rounded(px(metrics::RADIUS_MD))
             .cursor_pointer()
+            // Blocks the drag region beneath, so clicks reach the button (ADR-005).
+            .occlude()
             .hover(|s| s.bg(p.hover))
             .active(|s| s.bg(p.press))
             .on_click(move |_, window, cx| on_new(window, cx))
             .child(Icon::Plus.svg(metrics::ICON_OMNIBOX, p.text_2));
 
+        // The strip is the window's title bar (ADR-005). The drag region and the window controls
+        // are siblings: GPUI answers `WM_NCHITTEST` with the first matching area, so controls
+        // nested inside the drag region would never be hit.
         div()
             .id("tab-strip")
             .flex_none()
             .w_full()
             .h(px(metrics::TAB_STRIP_HEIGHT))
-            .pt(px(metrics::TAB_STRIP_HEIGHT - metrics::TAB_HEIGHT))
-            .px(px(8.))
             .bg(p.chrome)
             .flex()
             .flex_row()
-            .items_end()
             .child(
                 div()
-                    .id("tabs")
+                    .id("tab-strip-drag")
+                    .window_control_area(WindowControlArea::Drag)
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .pt(px(metrics::TAB_STRIP_HEIGHT - metrics::TAB_HEIGHT))
+                    .pl(px(8.))
                     .flex()
                     .flex_row()
                     .items_end()
-                    .min_w_0()
-                    .overflow_x_scroll()
-                    .children(children),
+                    .child(
+                        div()
+                            .id("tabs")
+                            .flex()
+                            .flex_row()
+                            .items_end()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .children(children),
+                    )
+                    .child(new_tab),
             )
-            .child(new_tab)
+            .child(WindowControls)
     }
 }
 
@@ -180,6 +197,8 @@ fn tab_element(
     div()
         .id(SharedString::from(format!("tab-{}", id.0)))
         .group(group.clone())
+        // Blocks the drag region beneath, so clicks reach the tab (ADR-005).
+        .occlude()
         .relative()
         .flex_shrink()
         .w(px(metrics::TAB_MAX_WIDTH))

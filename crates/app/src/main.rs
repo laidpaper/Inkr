@@ -61,8 +61,10 @@ fn main() {
             let result = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    // The tab strip is the title bar (ADR-005): no native caption.
                     titlebar: Some(TitlebarOptions {
                         title: Some("V-Browser".into()),
+                        appears_transparent: true,
                         ..Default::default()
                     }),
                     window_min_size: Some(size(px(480.), px(320.))),

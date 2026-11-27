@@ -7,3 +7,4 @@ pub mod omnibox;
 pub mod tab_strip;
 pub mod theme;
 pub mod toolbar;
+pub mod window_controls;

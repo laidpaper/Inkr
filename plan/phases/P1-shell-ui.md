@@ -69,6 +69,18 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 - [x] Register `SourceChanged`, `NavigationStarting`, `NavigationCompleted`, `HistoryChanged`,
       `DocumentTitleChanged` in the engine and map to `EngineEvent`s.
 
+### 1.8 Custom title bar (ADR-005 — moved here from P8 task 8.2)
+- [x] Window created with `TitlebarOptions { appears_transparent: true, .. }`; the tab strip is the
+      title bar (no native caption).
+- [x] `ui::window_controls`: Minimize, Maximize/Restore, Close at the strip's right end, 46px wide,
+      full strip height; Close hovers `danger`; icons follow `is_maximized()`.
+- [x] Hit testing per ADR-005: controls are siblings of the drag region and carry
+      `WindowControlArea::{Min,Max,Close}`; empty strip is `Drag`; tabs and "+" `.occlude()`.
+- [ ] Verified: empty strip → drag/double-click-maximize, tabs and "+" still click, Min/Max/Close
+      work, resize borders work, maximized and dark theme look right.
+      _(Done: `WM_NCHITTEST` answers, light/dark/maximized visuals. **Needs a real mouse:** actual drag,
+      double-click maximize, clicking Min/Max/Close, resizing from the top edge, snap layouts.)_
+
 ## Acceptance
 - [x] Type `rust-lang.org` + Enter → loads https://www.rust-lang.org/, title shows in tab,
       URL in omnibox, reload button toggles to stop while loading.

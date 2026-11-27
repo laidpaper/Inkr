@@ -52,7 +52,7 @@
   separator beside a hovered tab is not hidden; toolbar icon does not brighten on hover.
 - **Single shared page**: switching tabs navigates the one page to the tab's URL; tab history is
   not kept per tab and Back can cross tab switches. Fixed by P2.
-- With a dark theme the native Windows title bar stays light; the custom title bar (P8) resolves it.
+- ~~With a dark theme the native Windows title bar stays light~~ — solved by the custom title bar (ADR-005, P1 task 1.8).
 - The blank page is white in dark mode (WebView2 default background); a themed new-tab page comes
   later.
 - ~~Fonts (PD.2) not done~~ — **done** after the user approved the download (see below).
@@ -67,3 +67,20 @@
 - **Variable fonts work in GPUI/DirectWrite:** a temporary sample page showed visibly different
   400 / 500 / 700 weights for both families, so no static Regular/Medium fallback is needed.
 - Binary size impact in `perf.md`.
+
+## Custom title bar (ADR-005), done 2026-11-27
+- `TitlebarOptions { appears_transparent: true }`; the 44px tab strip is the title bar;
+  `ui::window_controls` (Minimize / Maximize-or-Restore / Close, 46px, Close hovers `danger`).
+- **GPUI's Windows hit test** (`WM_NCHITTEST`) returns the *first registered* `WindowControlArea`
+  whose hitbox is under the mouse, and `mouse_hit_test` includes every non-blocking hitbox down to
+  the first `occlude()`. So: controls are *siblings* of the drag region (a parent registered first
+  would win), and tabs and "+" call `.occlude()`.
+- GPUI recomputes that hover/hit state per frame, so right after a mouse move the answer can be one
+  step stale. Harmless for a person; my automated check settles (3 moves) before asking.
+- **Verified** by asking the window itself (`SendMessage(WM_NCHITTEST)`) after posted mouse moves:
+  tab and "+" → `HTCLIENT`; empty strip, gap between tab and "+", and the padding above tabs →
+  `HTCAPTION`; Min/Max/Close → `HTMINBUTTON`/`HTMAXBUTTON`/`HTCLOSE`; the Restore button →
+  `HTMAXBUTTON` when maximized. Light, dark and maximized captures in `plan/design/screenshots/`
+  (`p1-titlebar-*`).
+- **Not verified (needs a real mouse):** actually dragging the window, double-click maximize,
+  clicking the three buttons, resizing from the top edge, Windows 11 snap layouts.
