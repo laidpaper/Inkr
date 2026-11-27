@@ -2,6 +2,10 @@
 
 mod events;
 mod geometry;
+mod state;
+mod tab;
 
 pub use events::EngineEvent;
 pub use geometry::RectI32;
+pub use state::{BrowserState, NEW_TAB_URL};
+pub use tab::{ClosedTab, Tab, TabId, TabLifecycle};

@@ -92,6 +92,7 @@ dependencies = [
  "tracing-subscriber",
  "vbrowser-core",
  "vbrowser-engine",
+ "vbrowser-ui",
 ]
 
 [[package]]
@@ -6627,6 +6628,15 @@ dependencies = [
  "vbrowser-core",
  "webview2-com",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "vbrowser-ui"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "gpui-component",
+ "vbrowser-core",
 ]
 
 [[package]]

@@ -9,14 +9,14 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 ## Tasks
 
 ### 1.1 Crates & core model
-- [ ] Add `crates/ui` (lib, depends on gpui, gpui-component, core).
-- [ ] In `core`: `TabId`, `Tab`, `TabLifecycle`, `BrowserState` per architecture doc.
-- [ ] `BrowserState` ops: `open_tab(url, after: Option<TabId>) -> TabId`, `close_tab(id) -> Option<TabId /*new active*/>`,
+- [x] Add `crates/ui` (lib, depends on gpui, gpui-component, core).
+- [x] In `core`: `TabId`, `Tab`, `TabLifecycle`, `BrowserState` per architecture doc.
+- [x] `BrowserState` ops: `open_tab(url, after: Option<TabId>) -> TabId`, `close_tab(id) -> Option<TabId /*new active*/>`,
       `activate(id)`, `activate_next()`, `activate_prev()`, `activate_index(n)`,
       `move_tab(id, to_index)`, `reopen_closed() -> Option<TabId>`.
-- [ ] Close-tab activation rule: activate the tab to the right; if none, to the left;
+- [x] Close-tab activation rule: activate the tab to the right; if none, to the left;
       if last tab closed → open a new tab page (don't close the window in M1).
-- [ ] Unit tests for all ops (table-driven).
+- [x] Unit tests for all ops (table-driven).
 
 ### 1.2 Theme
 - [ ] `ui::theme::Theme` (or wrap gpui-component theme): colors for background, surface,

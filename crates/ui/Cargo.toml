@@ -1,0 +1,9 @@
+[package]
+name = "vbrowser-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vbrowser-core.workspace = true
+gpui.workspace = true
+gpui-component.workspace = true
