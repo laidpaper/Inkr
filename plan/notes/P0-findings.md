@@ -65,3 +65,24 @@
   should say what to do.
 - Not exercised at runtime: the `create_engine` failure branch and release-build file logging
   (compile-checked only).
+
+## Popup spike — investigation (2026-11-27)
+User ran the app and sent a screenshot of the popup: a white window the size of the whole screen
+(~1530×860) with the label centered. So the popup *does* appear as a separate window with
+the expected content, but the size looked wrong.
+- Could not reproduce. Driving the app without any real input (startup timer, then posted
+  `WM_LBUTTONDOWN/UP` to the app's own HWND) the popup window is **376×169 px** (360×160 client
+  + border), both with the main window normal and maximized; GPUI reports `scale=1.0`,
+  viewport 360×160. Machine has two 2560×1440 monitors.
+- GPUI 0.2.2 (Windows) applies popup bounds with `SetWindowPlacement`, but silently falls back to
+  `display.default_bounds()` (a large default window) if `display.check_given_bounds` fails: it
+  scales the bounds' centre by the *primary* display's scale and requires `MonitorFromPoint` to hit
+  that same display (`platform/windows/display.rs:147`). Mixed-DPI or secondary-monitor placement
+  is the likely trigger. Untested.
+- **Position bug when maximized:** `window.bounds()` returns the restored (normal) rect, so a popup
+  positioned from it lands in the wrong place (measured popup at (192,169) while the window was
+  maximized, vs. (832,478) when normal). For P3/P5, position popups from the real HWND screen rect,
+  not `window.bounds()`, and pass `WindowOptions.display_id` (the main window's display).
+- Still unanswered: does the popup sit above the page, take clicks/keys, and close on Esc /
+  click-outside? (Opening it via the fallback size covered the screen, which at least shows it
+  draws above everything.)
