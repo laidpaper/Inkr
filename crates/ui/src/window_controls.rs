@@ -80,6 +80,10 @@ fn control(
         .items_center()
         .justify_center()
         .text_color(p.text_2)
+        // Block the mouse for everything beneath. The focusable root view would otherwise call
+        // `prevent_default()` on this click, and GPUI then never hands the non-client click to
+        // Windows, so the button would do nothing (see ADR-005).
+        .occlude()
         .window_control_area(area)
         .hover(move |s| s.bg(hover_bg).text_color(hover_fg))
         .active(move |s| s.bg(press_bg).text_color(hover_fg))

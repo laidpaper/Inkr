@@ -76,10 +76,12 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
       full strip height; Close hovers `danger`; icons follow `is_maximized()`.
 - [x] Hit testing per ADR-005: controls are siblings of the drag region and carry
       `WindowControlArea::{Min,Max,Close}`; empty strip is `Drag`; tabs and "+" `.occlude()`.
-- [ ] Verified: empty strip → drag/double-click-maximize, tabs and "+" still click, Min/Max/Close
+- [x] Verified: empty strip → drag/double-click-maximize, tabs and "+" still click, Min/Max/Close
       work, resize borders work, maximized and dark theme look right.
-      _(Done: `WM_NCHITTEST` answers, light/dark/maximized visuals. **Needs a real mouse:** actual drag,
-      double-click maximize, clicking Min/Max/Close, resizing from the top edge, snap layouts.)_
+      _(Verified with real mouse input on the running app: drag, double-click maximize,
+      Minimize/Maximize/Close clicks, resizing from all four edges and a corner, tabs and "+" still
+      clicking; plus light/dark/maximized visuals. **Not verified:** the Windows 11 snap-layout
+      popup on the Maximize button.)_
 
 ## Acceptance
 - [x] Type `rust-lang.org` + Enter → loads https://www.rust-lang.org/, title shows in tab,

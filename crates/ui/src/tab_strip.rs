@@ -14,6 +14,10 @@ use crate::{
     window_controls::WindowControls,
 };
 
+/// Height in logical px of the top band reserved for resizing the window (GPUI's own top resize
+/// band is the system frame height, 4px at 100% scale).
+const RESIZE_BAND: f32 = 4.0;
+
 /// What the strip needs to draw one tab.
 #[derive(Debug, Clone)]
 pub struct TabItem {
@@ -100,6 +104,7 @@ impl RenderOnce for TabStrip {
         // nested inside the drag region would never be hit.
         div()
             .id("tab-strip")
+            .relative()
             .flex_none()
             .w_full()
             .h(px(metrics::TAB_STRIP_HEIGHT))
@@ -109,6 +114,9 @@ impl RenderOnce for TabStrip {
             .child(
                 div()
                     .id("tab-strip-drag")
+                    // `occlude`: see the note in `window_controls.rs`; without it the focusable
+                    // root swallows the click and the window cannot be dragged.
+                    .occlude()
                     .window_control_area(WindowControlArea::Drag)
                     .flex_1()
                     .min_w_0()
@@ -131,6 +139,19 @@ impl RenderOnce for TabStrip {
                     .child(new_tab),
             )
             .child(WindowControls)
+            // A thin invisible band at the very top that blocks the drag region and the window
+            // buttons beneath it. GPUI only offers the top resize border when no window-control
+            // area matches, so without this the whole strip, up to y=0, would be "caption" and the
+            // window could not be resized from its top edge.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(RESIZE_BAND))
+                    .occlude(),
+            )
     }
 }
 

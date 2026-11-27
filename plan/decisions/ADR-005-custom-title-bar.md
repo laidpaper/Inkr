@@ -27,6 +27,19 @@ self-contained.
 4. Icons are the Lucide set already used (`minus`, `square`, `copy` for restore, `x`), 14px.
 5. The window title (taskbar, Alt+Tab) is still set with `window.set_window_title`.
 
+## Corrections found by testing with real mouse input (2026-11-27)
+The first version of this design answered `WM_NCHITTEST` correctly but did nothing with a real
+mouse: drag, double-click and the three buttons were dead. Two things were missing:
+- **`occlude()` on the drag region and on each window button.** GPUI's focus handling calls
+  `prevent_default()` on every mouse-down over a focusable element, and the app's root view must be
+  focusable (keyboard shortcuts). For non-client clicks GPUI treats "default prevented" as "handled"
+  and never passes the click to Windows. Blocking the mouse keeps the root out of the click.
+- **A 4px blocking band at the very top of the strip** (`RESIZE_BAND`). GPUI only offers the top
+  resize border when no window-control area matches, so without the band the window could not be
+  resized from its top edge.
+`WM_NCHITTEST` probing alone is not enough to verify this; use real input (see
+`plan/notes/P1-findings.md`).
+
 ## Consequences
 - P8 task 8.2 shrinks to the nice-to-have leftovers; P1 gains task 1.8.
 - The content area starts 44 + 52 px from the top of the client area, as before; no engine change.

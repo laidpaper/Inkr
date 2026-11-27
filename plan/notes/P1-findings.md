@@ -82,5 +82,16 @@
   `HTCAPTION`; Min/Max/Close → `HTMINBUTTON`/`HTMAXBUTTON`/`HTCLOSE`; the Restore button →
   `HTMAXBUTTON` when maximized. Light, dark and maximized captures in `plan/design/screenshots/`
   (`p1-titlebar-*`).
-- **Not verified (needs a real mouse):** actually dragging the window, double-click maximize,
-  clicking the three buttons, resizing from the top edge, Windows 11 snap layouts.
+- **The first version did not work with a real mouse** (user report; reproduced). `WM_NCHITTEST`
+  answers were right, but drag, double-click and the three buttons did nothing: the focusable root
+  view makes GPUI call `prevent_default()` on the click, and GPUI then never passes non-client
+  clicks to Windows. Fix: `occlude()` on the drag region and each window button. Resizing from the
+  top edge also failed until a 4px blocking band (`RESIZE_BAND`) was added. See ADR-005.
+- **Now verified with real input** (window made topmost, and each click guarded by "Windows says
+  our window is under this point" before sending it): Maximize and Minimize and Close clicks, drag
+  (3/3), double-click maximize (5/5), resize by right/bottom/left/top edge and bottom-right corner,
+  "+" and tab clicks and the tab × close button.
+- Harness lesson: GPUI refreshes hover/hit state per frame, so a script must move the cursor a few
+  times (hand-like) before clicking, or results look flaky. Also: PowerShell aliases (`Move`) shadow
+  script functions, and `` inside a non-raw Python string is a carriage return.
+- **Still not verified:** the Windows 11 snap-layout popup when hovering Maximize; 125/150% scale.
