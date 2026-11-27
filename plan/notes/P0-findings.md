@@ -105,3 +105,9 @@ WebView2" explanation was wrong.)
   check in P4); it also rules out the "visual hosting" long-term option in ADR-004 unless revisited.
 - The popup spike was verified by the user *before* this fix (with DirectComposition on). Popups
   are separate top-level windows, so they should still be unaffected, but re-check once.
+
+## Sign-off (2026-11-27)
+After the DirectComposition fix the user confirmed: example.com visible under the top bar, page stays
+aligned on resize/maximize, popup still opens and closes (Esc / click outside). Only the
+mixed-DPI multi-monitor drag (task 0.7, third box) remains untested — both monitors here are
+2560×1440 at the same scale. P0 ✅.

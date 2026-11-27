@@ -4,6 +4,7 @@ mod events;
 mod geometry;
 mod state;
 mod tab;
+pub mod url_input;
 
 pub use events::EngineEvent;
 pub use geometry::RectI32;

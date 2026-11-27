@@ -61,7 +61,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 - [x] Content area = `canvas` element filling remaining space. In prepaint, compute physical
       rect = logical bounds × `window.scale_factor()`; if changed, call `put_Bounds`.
 - [x] Resize the window → page follows with no gap/overlap. Maximize/restore works.
-- [ ] Drag window between monitors with different scale (if available) → still aligned.
+- [ ] Drag window between monitors with different scale (if available) → still aligned.  <!-- not tested: both monitors are 2560x1440 at the same scale -->
 
 ### 0.8 Events → GPUI
 - [x] Register `DocumentTitleChanged` and `NavigationCompleted` handlers. In the closure, send
@@ -83,7 +83,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 ## Acceptance
 - [x] `cargo run -p app` opens a window showing example.com below a GPUI top bar.
 - [x] Top bar displays "Example Domain" (title from WebView2 event).
-- [ ] Resizing / maximizing keeps the page exactly aligned (no gaps, no overflow onto top bar).
+- [x] Resizing / maximizing keeps the page exactly aligned (no gaps, no overflow onto top bar).
 - [x] `cargo build --release` produces `vbrowser.exe`; note its size in findings.
 - [x] Popup-over-webview result recorded.
 

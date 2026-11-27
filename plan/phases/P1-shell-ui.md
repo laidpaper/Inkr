@@ -41,12 +41,12 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 ### 1.5 Omnibox (`ui::omnibox`)
 - [ ] gpui-component `Input` (single line). Shows current URL when not focused; selects all
       on focus; Enter submits; Escape restores URL and blurs.
-- [ ] `core::url_input::resolve(text, search_template) -> String`:
+- [x] `core::url_input::resolve(text, search_template) -> String`:
       - has scheme (`http`, `https`, `file`, `about`, `edge`?) → as is
       - looks like host (`foo.com`, `localhost:3000`, IPv4/IPv6, contains `.` and no spaces)
         → prefix `https://` (`http://` for localhost/IPs)
       - otherwise → search URL (default `https://duckduckgo.com/?q={}`; percent-encode)
-- [ ] Table-driven tests for `resolve` (≥ 15 cases incl. `localhost:8080`, `192.168.1.1`,
+- [x] Table-driven tests for `resolve` (≥ 15 cases incl. `localhost:8080`, `192.168.1.1`,
       `what is rust`, `rust-lang.org/learn`, `file:///C:/x.html`).
 - [ ] No suggestion dropdown yet (P5).
 
