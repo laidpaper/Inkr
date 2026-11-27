@@ -4,5 +4,24 @@ mod error;
 pub mod webview2;
 
 pub use error::EngineError;
-pub use vbrowser_core::EngineEvent;
-pub use webview2::host::EngineHost;
+pub use vbrowser_core::{EngineEvent, TabEvent};
+pub use webview2::{host::EngineHost, page::PageHandle};
+
+use vbrowser_core::RectI32;
+
+/// One live page (one per tab). Implemented by [`PageHandle`], which queues commands issued before
+/// the page exists and replays them in order once it does.
+pub trait PageView {
+    fn navigate(&self, url: &str);
+    fn go_back(&self);
+    fn go_forward(&self);
+    fn reload(&self);
+    fn stop(&self);
+    /// Page rectangle in physical pixels, relative to the parent window's client area.
+    fn set_bounds(&self, physical: RectI32);
+    fn set_visible(&self, visible: bool);
+    /// Gives keyboard focus to the page.
+    fn focus(&self);
+    /// Removes the page's handlers and closes its controller. Idempotent.
+    fn close(&self);
+}

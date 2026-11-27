@@ -36,7 +36,7 @@ public class N {
 [N]::SetProcessDPIAware() | Out-Null
 $env:VBROWSER_THEME = $Theme
 $exe = Join-Path $Repo "target\debug\vbrowser.exe"
-$p = Start-Process $exe -PassThru -RedirectStandardError (Join-Path $OutDir "run.log")
+$p = Start-Process $exe -PassThru -RedirectStandardOutput (Join-Path $OutDir "run.log")
 Start-Sleep -Seconds 8
 $p.Refresh(); $h = $p.MainWindowHandle
 # Park the window off-screen without activating it (SWP_NOZORDER | SWP_NOACTIVATE).

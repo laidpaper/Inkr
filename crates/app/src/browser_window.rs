@@ -1,20 +1,20 @@
-use std::rc::Rc;
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 
 use futures::{channel::mpsc, StreamExt};
 use gpui::{
-    canvas, div, prelude::*, px, App, Context, Entity, FocusHandle, IntoElement, MouseButton,
-    Render, SharedString, Subscription, Window,
+    canvas, div, prelude::*, px, App, Context, Entity, FocusHandle, ImageFormat, IntoElement,
+    MouseButton, Render, SharedString, Subscription, Window,
 };
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
     url_input::{resolve, DEFAULT_SEARCH_TEMPLATE},
-    BrowserState, EngineEvent, RectI32, Tab, TabId, NEW_TAB_URL,
+    BrowserState, EngineEvent, RectI32, Tab, TabEvent, TabId, NEW_TAB_URL,
 };
-use vbrowser_engine::EngineHost;
+use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
     omnibox::{Omnibox, OmniboxEvent},
     tab_strip::{Callback, TabCallback, TabItem, TabStrip},
-    theme::{self, metrics, type_scale, PaletteExt as _},
+    theme::{self, type_scale, PaletteExt as _},
     toolbar::Toolbar,
 };
 
@@ -23,6 +23,13 @@ use crate::actions::*;
 pub struct BrowserWindow {
     state: BrowserState,
     engine: Option<EngineHost>,
+    /// One live page per tab. Kept in step with `state.tabs` by `reconcile_pages`.
+    pages: HashMap<TabId, PageHandle>,
+    /// The content area in physical pixels, written every frame by the content canvas, so a page
+    /// that is shown later (tab switch) gets the right rectangle immediately.
+    content_rect: Rc<Cell<Option<RectI32>>>,
+    /// Decoded favicons by tab.
+    favicons: HashMap<TabId, Arc<gpui::Image>>,
     /// Set when the engine could not start; shown in place of the page.
     error: Option<SharedString>,
     omnibox: Entity<Omnibox>,
@@ -49,9 +56,7 @@ impl BrowserWindow {
                     let mut rx = rx;
                     while let Some(event) = rx.next().await {
                         let alive = this
-                            .update_in(cx, |this, window, cx| {
-                                this.on_engine_event(event, window, cx)
-                            })
+                            .update_in(cx, |this, window, cx| this.on_tab_event(event, window, cx))
                             .is_ok();
                         if !alive {
                             break;
@@ -73,6 +78,8 @@ impl BrowserWindow {
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
             // The window-control circles turn grey while the window is in the background.
             cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            // Close every page cleanly before the window goes away.
+            cx.on_release(|this, _| this.close_all_pages()),
         ];
 
         // Like a fresh browser: start with the address bar ready for typing. Deferred because
@@ -82,26 +89,132 @@ impl BrowserWindow {
                 .update(cx, |omnibox, cx| omnibox.focus_and_select(window, cx));
         });
 
-        Self {
+        let mut this = Self {
             state,
             engine,
+            pages: HashMap::new(),
+            content_rect: Rc::new(Cell::new(None)),
+            favicons: HashMap::new(),
             error,
             omnibox,
             focus_handle,
             _subscriptions: subscriptions,
+        };
+        this.reconcile_pages();
+        this
+    }
+
+    // ---- pages ------------------------------------------------------------------------------
+
+    /// Makes the set of live pages match the tab model: creates a page for every tab that lacks
+    /// one, closes pages whose tab is gone, then shows exactly the active tab's page. Every tab
+    /// operation (open, close, reopen, switch) ends here.
+    fn reconcile_pages(&mut self) {
+        if let Some(engine) = &self.engine {
+            for tab in &self.state.tabs {
+                self.pages.entry(tab.id).or_insert_with(|| {
+                    let url = (tab.url != NEW_TAB_URL).then(|| tab.url.clone());
+                    engine.create_page(tab.id, url)
+                });
+            }
+        }
+        let state = &self.state;
+        self.pages.retain(|id, page| {
+            let keep = state.tab(*id).is_some();
+            if !keep {
+                page.close();
+            }
+            keep
+        });
+        self.favicons.retain(|id, _| state.tab(*id).is_some());
+        self.apply_visibility();
+    }
+
+    /// Only the active, non-crashed tab's page is visible; a forgotten hide would stack two pages.
+    fn apply_visibility(&self) {
+        let rect = self.content_rect.get();
+        for (id, page) in &self.pages {
+            let show =
+                self.state.active == Some(*id) && self.state.tab(*id).is_some_and(|t| !t.crashed);
+            if show {
+                if let Some(rect) = rect {
+                    page.set_bounds(rect);
+                }
+            }
+            page.set_visible(show);
         }
     }
 
-    // ---- engine and omnibox events --------------------------------------------------------
+    fn close_all_pages(&mut self) {
+        for page in self.pages.values() {
+            page.close();
+        }
+        self.pages.clear();
+    }
 
-    fn on_engine_event(&mut self, event: EngineEvent, window: &mut Window, cx: &mut Context<Self>) {
-        match &event {
-            EngineEvent::Failed(message) => self.error = Some(message.clone().into()),
+    fn active_page(&self) -> Option<&PageHandle> {
+        self.state.active.and_then(|id| self.pages.get(&id))
+    }
+
+    /// Gives the active page keyboard focus, unless the omnibox is being used (e.g. a new tab).
+    fn focus_active_page(&self, window: &Window, cx: &App) {
+        if self.omnibox.read(cx).is_focused(window, cx) {
+            return;
+        }
+        if let Some(page) = self.active_page() {
+            page.focus();
+        }
+    }
+
+    // ---- engine and omnibox events ----------------------------------------------------------
+
+    fn on_tab_event(&mut self, event: TabEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let TabEvent { tab, event } = event;
+        // An event for a tab that was closed while it was in flight.
+        if !self.pages.contains_key(&tab) {
+            tracing::debug!(?tab, "ignoring event for a closed tab");
+            return;
+        }
+        let is_active = self.state.active == Some(tab);
+        self.state.apply(tab, &event);
+
+        match event {
+            EngineEvent::Failed(message) => self.error = Some(message.into()),
             // The page took Win32 focus; drop GPUI focus from the omnibox to match.
-            EngineEvent::PageFocused => window.focus(&self.focus_handle),
+            EngineEvent::PageFocused if is_active => window.focus(&self.focus_handle),
+            EngineEvent::FaviconChanged(png) => {
+                if png.is_empty() {
+                    self.favicons.remove(&tab);
+                } else {
+                    let image = gpui::Image::from_bytes(ImageFormat::Png, png.to_vec());
+                    self.favicons.insert(tab, Arc::new(image));
+                }
+            }
+            // `target=_blank` / `window.open`: a new tab right after the one that asked.
+            EngineEvent::NewWindowRequested {
+                url,
+                user_initiated,
+            } => {
+                tracing::info!(?tab, %url, user_initiated, "page requested a new window");
+                if is_new_window_url_allowed(&url) {
+                    self.state.open_tab(&url, Some(tab));
+                    self.reconcile_pages();
+                    self.focus_active_page(window, cx);
+                }
+            }
+            EngineEvent::CloseRequested => {
+                self.close_tab(tab, window, cx);
+                return;
+            }
+            // A crash hides the page (the crash UI shows instead); a new navigation shows it again.
+            EngineEvent::ProcessFailed { .. } | EngineEvent::LoadingChanged { .. } => {
+                self.apply_visibility();
+            }
+            EngineEvent::FullscreenChanged(on) => {
+                tracing::debug!(?tab, on, "page fullscreen changed (handled in P3)");
+            }
             _ => {}
         }
-        self.state.apply(&event);
         self.sync_chrome(window, cx);
     }
 
@@ -128,24 +241,15 @@ impl BrowserWindow {
         }
     }
 
-    // ---- model changes, mirrored onto the single page (until P2) --------------------------
+    // ---- tab operations ---------------------------------------------------------------------
 
     fn navigate_active(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.state.active.and_then(|id| self.state.tab_mut(id)) {
             tab.url.clone_from(&url);
             tab.loading = true;
         }
-        if let Some(engine) = &self.engine {
-            engine.navigate(&url);
-        }
-        self.sync_chrome(window, cx);
-    }
-
-    /// Makes the page show the active tab. All tabs share one page until P2, so switching tabs
-    /// navigates it to the tab's URL (history is not kept per tab yet).
-    fn load_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let (Some(engine), Some(tab)) = (&self.engine, self.state.active_tab()) {
-            engine.navigate(&tab.url);
+        if let Some(page) = self.active_page() {
+            page.navigate(&url);
         }
         self.sync_chrome(window, cx);
     }
@@ -162,49 +266,57 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// After the model changed which tabs exist or which is active.
+    fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reconcile_pages();
+        self.focus_active_page(window, cx);
+        self.sync_chrome(window, cx);
+    }
+
     fn activate_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.active != Some(id) && self.state.activate(id) {
-            self.load_active(window, cx);
+            self.after_tab_change(window, cx);
         }
     }
 
     fn close_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.state.active;
-        let after = self.state.close_tab(id);
-        if after != before {
-            self.load_active(window, cx);
-        } else {
-            self.sync_chrome(window, cx);
+        if self.state.close_tab(id).is_some() {
+            self.after_tab_change(window, cx);
         }
     }
 
     fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let after = self.state.active;
         self.state.open_tab(NEW_TAB_URL, after);
-        self.load_active(window, cx);
+        self.reconcile_pages();
+        // Show the new tab's (empty) URL *before* focusing: focusing copies the omnibox's current
+        // URL into the input, which would otherwise be the previous tab's.
+        self.sync_chrome(window, cx);
         self.omnibox
             .update(cx, |omnibox, cx| omnibox.focus_and_select(window, cx));
     }
 
-    /// Runs a tab-switching operation and loads the result if the active tab changed.
+    /// Runs a tab-switching operation and updates the pages if the active tab changed.
     fn switch_tab(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
         op: impl FnOnce(&mut BrowserState) -> Option<TabId>,
     ) {
-        let before = self.state.active;
-        if op(&mut self.state).is_some() && self.state.active != before {
-            self.load_active(window, cx);
+        let before = (self.state.active, self.state.tabs.len());
+        if op(&mut self.state).is_some() && (self.state.active, self.state.tabs.len()) != before {
+            self.after_tab_change(window, cx);
         }
     }
 
     fn reload_or_stop(&mut self) {
-        let Some(engine) = &self.engine else { return };
-        if self.state.active_tab().is_some_and(|t| t.loading) {
-            engine.stop();
-        } else {
-            engine.reload();
+        let loading = self.state.active_tab().is_some_and(|t| t.loading);
+        if let Some(page) = self.active_page() {
+            if loading {
+                page.stop();
+            } else {
+                page.reload();
+            }
         }
     }
 
@@ -215,6 +327,12 @@ impl BrowserWindow {
         let view = view.clone();
         Rc::new(move |window, cx| view.update(cx, |this, cx| f(this, window, cx)))
     }
+}
+
+/// Only web pages may open as new tabs; a page cannot use `window.open` to reach, say, `file:`.
+fn is_new_window_url_allowed(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://") || lower == NEW_TAB_URL
 }
 
 /// What to call a tab: its page title, "New tab" for the blank page (WebView2 reports the title
@@ -231,7 +349,7 @@ fn tab_title(tab: &Tab) -> String {
 
 fn create_engine(
     window: &Window,
-) -> anyhow::Result<(EngineHost, mpsc::UnboundedReceiver<EngineEvent>)> {
+) -> anyhow::Result<(EngineHost, mpsc::UnboundedReceiver<TabEvent>)> {
     use anyhow::Context as _;
 
     // `Window` also has an inherent `window_handle()` returning GPUI's own handle type, so call
@@ -276,6 +394,8 @@ impl Render for BrowserWindow {
                 title: tab_title(tab).into(),
                 active: self.state.active == Some(tab.id),
                 loading: tab.loading,
+                crashed: tab.crashed,
+                favicon: self.favicons.get(&tab.id).cloned(),
             })
             .collect();
 
@@ -305,13 +425,13 @@ impl Render for BrowserWindow {
             loading: active.is_some_and(|t| t.loading),
             omnibox: self.omnibox.clone(),
             on_back: Self::callback(&view, |this, _, _| {
-                if let Some(engine) = &this.engine {
-                    engine.go_back();
+                if let Some(page) = this.active_page() {
+                    page.go_back();
                 }
             }),
             on_forward: Self::callback(&view, |this, _, _| {
-                if let Some(engine) = &this.engine {
-                    engine.go_forward();
+                if let Some(page) = this.active_page() {
+                    page.go_forward();
                 }
             }),
             on_reload: Self::callback(&view, |this, _, _| this.reload_or_stop()),
@@ -320,51 +440,53 @@ impl Render for BrowserWindow {
             on_menu: Rc::new(|_: &mut Window, _: &mut App| {}),
         };
 
-        let engine = self.engine.clone();
-        let content = match self.error.clone() {
+        let active_page = self.active_page().cloned();
+        let content_rect = self.content_rect.clone();
+        let crashed = active.is_some_and(|t| t.crashed);
+        let content = if let Some(message) = self.error.clone() {
             // No page exists, so GPUI may draw in the content area (no airspace issue).
-            Some(message) => div()
-                .flex_1()
-                .w_full()
-                .bg(p.raised)
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(12.))
-                .p(px(32.))
-                .child(
-                    div()
-                        .font_family(theme::SERIF)
-                        .text_size(px(type_scale::TITLE))
-                        .child("The web view could not start"),
-                )
-                .child(
-                    div()
-                        .font_family(theme::SERIF)
-                        .text_size(px(type_scale::BODY_SERIF))
-                        .text_color(p.text_2)
-                        .child(message),
-                )
-                .into_any_element(),
+            message_page(
+                &p,
+                "The web view could not start",
+                message,
+                None::<(&'static str, Callback)>,
+            )
+        } else if crashed {
+            // The page is hidden while it is crashed, so GPUI may draw here too.
+            message_page(
+                &p,
+                "This page stopped working.",
+                "Something went wrong while showing it. Reloading usually fixes it.".into(),
+                Some((
+                    "Reload",
+                    Self::callback(&view, |this, _, _| {
+                        if let Some(page) = this.active_page() {
+                            page.reload();
+                        }
+                    }),
+                )),
+            )
+        } else {
             // GPUI draws nothing here; the WebView2 child window covers this rectangle.
-            None => canvas(
+            canvas(
                 move |bounds, window, _cx| {
-                    if let Some(engine) = engine {
-                        engine.set_bounds(RectI32::from_logical(
-                            f32::from(bounds.origin.x),
-                            f32::from(bounds.origin.y),
-                            f32::from(bounds.size.width),
-                            f32::from(bounds.size.height),
-                            window.scale_factor(),
-                        ));
+                    let rect = RectI32::from_logical(
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                        window.scale_factor(),
+                    );
+                    content_rect.set(Some(rect));
+                    if let Some(page) = &active_page {
+                        page.set_bounds(rect);
                     }
                 },
                 |_, _, _, _| {},
             )
             .flex_1()
             .w_full()
-            .into_any_element(),
+            .into_any_element()
         };
 
         let root = div()
@@ -394,13 +516,13 @@ impl Render for BrowserWindow {
             }))
             .on_action(cx.listener(|this, _: &Reload, _, _| this.reload_or_stop()))
             .on_action(cx.listener(|this, _: &GoBack, _, _| {
-                if let Some(engine) = &this.engine {
-                    engine.go_back();
+                if let Some(page) = this.active_page() {
+                    page.go_back();
                 }
             }))
             .on_action(cx.listener(|this, _: &GoForward, _, _| {
-                if let Some(engine) = &this.engine {
-                    engine.go_forward();
+                if let Some(page) = this.active_page() {
+                    page.go_forward();
                 }
             }))
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| {
@@ -436,6 +558,77 @@ impl Render for BrowserWindow {
     }
 }
 
-// Keep `metrics` referenced for layout constants used by child views.
-#[allow(dead_code)]
-const _: f32 = metrics::TAB_STRIP_HEIGHT;
+/// A full-content-area message page in the editorial style: a serif title, an explanation, and an
+/// optional primary button. Used for engine errors and for a crashed page.
+fn message_page(
+    p: &vbrowser_ui::theme::Palette,
+    title: &'static str,
+    body: SharedString,
+    button: Option<(&'static str, Callback)>,
+) -> gpui::AnyElement {
+    let mut page = div()
+        .flex_1()
+        .w_full()
+        .bg(p.raised)
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(12.))
+        .p(px(32.))
+        .child(
+            div()
+                .font_family(theme::SERIF)
+                .text_size(px(type_scale::TITLE))
+                .child(title),
+        )
+        .child(
+            div()
+                .max_w(px(560.))
+                .font_family(theme::SERIF)
+                .text_size(px(type_scale::BODY_SERIF))
+                .text_color(p.text_2)
+                .child(body),
+        );
+    if let Some((label, on_click)) = button {
+        let (bg, fg) = (p.accent, p.on_accent);
+        page = page.child(
+            div()
+                .id("message-page-button")
+                .mt(px(12.))
+                .h(px(38.))
+                .px(px(18.))
+                .rounded(px(19.))
+                .bg(bg)
+                .text_color(fg)
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .on_click(move |_, window, cx| on_click(window, cx))
+                .child(label),
+        );
+    }
+    page.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_window_urls_are_limited_to_web_pages() {
+        for (url, ok) in [
+            ("https://example.com/x", true),
+            ("HTTP://example.com", true),
+            ("about:blank", true),
+            ("  https://example.com  ", true),
+            ("file:///C:/Windows/win.ini", false),
+            ("javascript:alert(1)", false),
+            ("data:text/html,hi", false),
+            ("edge://settings", false),
+            ("", false),
+        ] {
+            assert_eq!(is_new_window_url_allowed(url), ok, "{url:?}");
+        }
+    }
+}

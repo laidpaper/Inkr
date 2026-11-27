@@ -1,19 +1,49 @@
+use std::sync::Arc;
+
+use crate::tab::TabId;
+
+/// An engine event together with the tab it belongs to. This is what travels over the engine ->
+/// UI channel; events for a tab that no longer exists are ignored by the receiver.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabEvent {
+    pub tab: TabId,
+    pub event: EngineEvent,
+}
+
 /// Events sent from the engine to the app. Defined in `core` (not `engine`) so that
-/// `BrowserState::apply(EngineEvent)` can live in `core` without a dependency cycle.
-///
-/// P0/P1 have a single page, so events are not yet tagged with a `TabId` (P2).
+/// `BrowserState::apply` can live in `core` without a dependency cycle.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineEvent {
     /// The page's URL changed (`SourceChanged`).
     UrlChanged(String),
     TitleChanged(String),
+    /// `loading: true` on navigation start; on completion `success` and the main document's HTTP
+    /// status (when the runtime reports one) are filled in.
     LoadingChanged {
         loading: bool,
         success: Option<bool>,
+        http_status: Option<i32>,
     },
     HistoryChanged {
         can_go_back: bool,
         can_go_forward: bool,
+    },
+    /// PNG bytes of the page's favicon.
+    FaviconChanged(Arc<[u8]>),
+    /// The page asked for a new window (`target=_blank`, `window.open`). The engine cancelled the
+    /// popup; the app opens a tab for `url` instead.
+    NewWindowRequested {
+        url: String,
+        /// Whether the request came from a user gesture (a click) rather than a script.
+        user_initiated: bool,
+    },
+    /// The page called `window.close()`.
+    CloseRequested,
+    /// A page element entered or left fullscreen.
+    FullscreenChanged(bool),
+    /// A browser or renderer process behind this page died; the page is unusable until reloaded.
+    ProcessFailed {
+        kind: String,
     },
     /// The page (the WebView2 child window) received keyboard focus, so GPUI no longer has it.
     PageFocused,

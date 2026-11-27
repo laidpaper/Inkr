@@ -42,3 +42,51 @@ pub fn hwnd_from_raw(handle: RawWindowHandle) -> Result<HWND, EngineError> {
         _ => Err(EngineError::UnsupportedWindowHandle),
     }
 }
+
+/// Reads a CoTaskMem string out-parameter into a `String` (frees the original).
+pub fn read_string(
+    get: impl FnOnce(&mut windows::core::PWSTR) -> windows::core::Result<()>,
+) -> windows::core::Result<String> {
+    let mut raw = windows::core::PWSTR::null();
+    get(&mut raw)?;
+    Ok(webview2_com::take_pwstr(raw))
+}
+
+/// Reads a `BOOL` out-parameter.
+pub fn read_bool(
+    get: impl FnOnce(&mut windows::core::BOOL) -> windows::core::Result<()>,
+) -> windows::core::Result<bool> {
+    let mut raw = windows::core::BOOL(0);
+    get(&mut raw)?;
+    Ok(raw.as_bool())
+}
+
+/// Largest favicon we will read; anything bigger is treated as "no favicon".
+const MAX_STREAM_BYTES: usize = 1 << 20;
+
+/// Reads a COM stream to the end (capped at [`MAX_STREAM_BYTES`]).
+pub fn read_stream(stream: &windows::Win32::System::Com::IStream) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let mut read = 0u32;
+        // SAFETY: `buf` and `read` are valid for the duration of the call, and `buf.len()` is the
+        // size of the buffer we pass.
+        let hr = unsafe {
+            stream.Read(
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+                Some(std::ptr::addr_of_mut!(read)),
+            )
+        };
+        if hr.is_err() || read == 0 {
+            break;
+        }
+        out.extend_from_slice(&buf[..read as usize]);
+        if out.len() > MAX_STREAM_BYTES {
+            tracing::warn!("stream larger than {MAX_STREAM_BYTES} bytes; ignoring it");
+            return Vec::new();
+        }
+    }
+    out
+}

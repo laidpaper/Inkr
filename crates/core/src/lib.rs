@@ -7,7 +7,7 @@ mod state;
 mod tab;
 pub mod url_input;
 
-pub use events::EngineEvent;
+pub use events::{EngineEvent, TabEvent};
 pub use geometry::RectI32;
 pub use shortcuts::{ShortcutKey, BINDINGS as SHORTCUT_BINDINGS};
 pub use state::{BrowserState, NEW_TAB_URL};

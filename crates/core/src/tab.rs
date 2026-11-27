@@ -24,6 +24,8 @@ pub struct Tab {
     pub pinned: bool,
     pub lifecycle: TabLifecycle,
     pub last_active: Instant,
+    /// The page's process died; the UI shows a "This page crashed" state until it reloads.
+    pub crashed: bool,
 }
 
 impl Tab {
@@ -39,6 +41,7 @@ impl Tab {
             pinned: false,
             lifecycle: TabLifecycle::Live,
             last_active: Instant::now(),
+            crashed: false,
         }
     }
 }

@@ -1,6 +1,6 @@
 //! The tab strip (spec §5 "Tab"). Pure view: takes tab data and callbacks, no engine knowledge.
 
-use std::{rc::Rc, time::Duration};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     div, percentage, prelude::*, px, Animation, AnimationExt as _, AnyElement, App, FontWeight,
@@ -25,6 +25,9 @@ pub struct TabItem {
     pub title: SharedString,
     pub active: bool,
     pub loading: bool,
+    pub crashed: bool,
+    /// Decoded favicon, if the page has one.
+    pub favicon: Option<Arc<gpui::Image>>,
 }
 
 pub type TabCallback = Rc<dyn Fn(TabId, &mut Window, &mut App)>;
@@ -168,7 +171,9 @@ fn tab_element(
     let active = tab.active;
     let group: SharedString = format!("tab-{}", id.0).into();
 
-    let favicon = if tab.loading {
+    let favicon = if tab.crashed {
+        Icon::CircleAlert.svg(16., p.danger).into_any_element()
+    } else if tab.loading {
         Icon::LoaderCircle
             .svg(14., p.accent)
             .with_animation(
@@ -177,8 +182,13 @@ fn tab_element(
                 |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
             )
             .into_any_element()
+    } else if let Some(favicon) = &tab.favicon {
+        gpui::img(favicon.clone())
+            .size(px(16.))
+            .flex_none()
+            .into_any_element()
     } else {
-        // Real favicons arrive in P2; until then a quiet globe.
+        // No favicon (yet): a quiet globe.
         Icon::Globe.svg(16., p.text_3).into_any_element()
     };
 

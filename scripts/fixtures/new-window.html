@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>NW test</title>
+<!-- Used by scripts/tabs-smoke.ps1: asks for a new window once loaded (target=_blank). -->
+<a id="l" target="_blank" href="https://www.rust-lang.org/">open</a>
+<script>
+  window.addEventListener('load', () => setTimeout(() => document.getElementById('l').click(), 300));
+</script>

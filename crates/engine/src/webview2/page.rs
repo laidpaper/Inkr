@@ -1,0 +1,323 @@
+//! One WebView2 page (controller + webview) per tab.
+//!
+//! A `PageHandle` can be used the moment it is created. Until the environment and controller exist
+//! (both are asynchronous) commands are queued and replayed in order once the page is ready.
+
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
+
+use futures::channel::mpsc::UnboundedSender;
+use vbrowser_core::{EngineEvent, RectI32, TabEvent, TabId};
+use webview2_com::{
+    CreateCoreWebView2ControllerCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+};
+use windows::Win32::Foundation::{HWND, RECT};
+
+use super::{
+    handlers::{self, Tokens},
+    util::hstring,
+};
+use crate::PageView;
+
+/// Cheap to clone; all clones are the same page.
+#[derive(Clone)]
+pub struct PageHandle {
+    pub(super) inner: Rc<RefCell<PageInner>>,
+}
+
+pub(super) struct PageInner {
+    tab: TabId,
+    sender: UnboundedSender<TabEvent>,
+    state: State,
+}
+
+enum State {
+    /// Controller not created yet; commands wait here.
+    Pending(Vec<Cmd>),
+    Ready(Ready),
+    Closed,
+}
+
+/// A live page. Dropping it removes the handlers and closes the controller, so every way a page
+/// can go away (closed tab, failed setup, window shutdown) cleans up the same way.
+struct Ready {
+    controller: ICoreWebView2Controller,
+    webview: ICoreWebView2,
+    tokens: Tokens,
+    /// What was last applied, so per-frame repeats of the same rectangle cost nothing.
+    bounds: Option<RectI32>,
+    visible: Option<bool>,
+}
+
+impl Drop for Ready {
+    fn drop(&mut self) {
+        self.tokens.remove(&self.controller, &self.webview);
+        // SAFETY: the controller is live and used on its creating thread; a failure only means
+        // the page is already gone.
+        let _ = unsafe { self.controller.Close() };
+    }
+}
+
+#[derive(Clone)]
+enum Cmd {
+    Navigate(String),
+    GoBack,
+    GoForward,
+    Reload,
+    Stop,
+    SetBounds(RectI32),
+    SetVisible(bool),
+    Focus,
+}
+
+impl Cmd {
+    /// Commands where only the latest value matters while queued.
+    fn supersedes(&self, earlier: &Cmd) -> bool {
+        matches!(
+            (self, earlier),
+            (Cmd::SetBounds(_), Cmd::SetBounds(_))
+                | (Cmd::SetVisible(_), Cmd::SetVisible(_))
+                | (Cmd::Focus, Cmd::Focus)
+        )
+    }
+}
+
+impl PageHandle {
+    pub(super) fn new(
+        tab: TabId,
+        sender: UnboundedSender<TabEvent>,
+        initial_url: Option<String>,
+    ) -> Self {
+        let queued = initial_url.map(Cmd::Navigate).into_iter().collect();
+        Self {
+            inner: Rc::new(RefCell::new(PageInner {
+                tab,
+                sender,
+                state: State::Pending(queued),
+            })),
+        }
+    }
+
+    pub fn tab(&self) -> TabId {
+        self.inner.borrow().tab
+    }
+
+    fn send(&self, cmd: Cmd) {
+        dispatch(&self.inner, cmd);
+    }
+}
+
+/// Runs `cmd` now if the page is ready, queues it if not, drops it if the page is closed.
+fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
+    let (controller, webview) = {
+        let mut inner = page.borrow_mut();
+        match &mut inner.state {
+            State::Pending(queue) => {
+                queue.retain(|earlier| !cmd.supersedes(earlier));
+                queue.push(cmd);
+                return;
+            }
+            State::Ready(ready) => {
+                // Skip commands that would change nothing.
+                match &cmd {
+                    Cmd::SetBounds(r) => {
+                        if ready.bounds == Some(*r) {
+                            return;
+                        }
+                        ready.bounds = Some(*r);
+                    }
+                    Cmd::SetVisible(v) => {
+                        if ready.visible == Some(*v) {
+                            return;
+                        }
+                        ready.visible = Some(*v);
+                    }
+                    _ => {}
+                }
+                (ready.controller.clone(), ready.webview.clone())
+            }
+            State::Closed => return,
+        }
+    };
+    // The borrow is released: COM calls may call back into event handlers.
+    run(&controller, &webview, cmd);
+}
+
+impl PageView for PageHandle {
+    fn navigate(&self, url: &str) {
+        self.send(Cmd::Navigate(url.to_owned()));
+    }
+    fn go_back(&self) {
+        self.send(Cmd::GoBack);
+    }
+    fn go_forward(&self) {
+        self.send(Cmd::GoForward);
+    }
+    fn reload(&self) {
+        self.send(Cmd::Reload);
+    }
+    fn stop(&self) {
+        self.send(Cmd::Stop);
+    }
+    fn set_bounds(&self, physical: RectI32) {
+        self.send(Cmd::SetBounds(physical));
+    }
+    fn set_visible(&self, visible: bool) {
+        self.send(Cmd::SetVisible(visible));
+    }
+    fn focus(&self) {
+        self.send(Cmd::Focus);
+    }
+    fn close(&self) {
+        // Take the state out first and drop it after the borrow ends: closing the controller can
+        // re-enter event handlers.
+        let old = std::mem::replace(&mut self.inner.borrow_mut().state, State::Closed);
+        drop(old);
+    }
+}
+
+fn to_rect(r: RectI32) -> RECT {
+    RECT {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
+}
+
+fn run(controller: &ICoreWebView2Controller, webview: &ICoreWebView2, cmd: Cmd) {
+    // SAFETY: both interfaces are live COM objects used on the thread that created them; `url`
+    // (an HSTRING temporary) outlives the call.
+    let result = unsafe {
+        match &cmd {
+            Cmd::Navigate(url) => webview.Navigate(&hstring(url)),
+            Cmd::GoBack => webview.GoBack(),
+            Cmd::GoForward => webview.GoForward(),
+            Cmd::Reload => webview.Reload(),
+            Cmd::Stop => webview.Stop(),
+            Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
+            Cmd::SetVisible(v) => controller.SetIsVisible(*v),
+            Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
+        }
+    };
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "page command failed");
+    }
+}
+
+/// Reports a setup failure to the app (once) and stops the page.
+pub(super) fn fail(page: &Weak<RefCell<PageInner>>, message: String) {
+    let Some(page) = page.upgrade() else {
+        return;
+    };
+    let (tab, sender, was_pending) = {
+        let mut inner = page.borrow_mut();
+        let was_pending = matches!(inner.state, State::Pending(_));
+        if was_pending {
+            inner.state = State::Closed;
+        }
+        (inner.tab, inner.sender.clone(), was_pending)
+    };
+    if was_pending {
+        tracing::error!(?tab, %message, "page setup failed");
+        let _ = sender.unbounded_send(TabEvent {
+            tab,
+            event: EngineEvent::Failed(message),
+        });
+    }
+}
+
+/// Starts creating the controller for `page` in `env`. Asynchronous: the result arrives on the
+/// message loop.
+pub(super) fn start(env: &ICoreWebView2Environment, parent: HWND, page: &Rc<RefCell<PageInner>>) {
+    let weak = Rc::downgrade(page);
+    let failure = weak.clone();
+    let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
+        move |error_code, controller| {
+            match (error_code, controller) {
+                (Ok(()), Some(controller)) => on_controller_ready(controller, &weak),
+                (Err(e), _) => fail(&weak, format!("Could not create the web view: {e}")),
+                (Ok(()), None) => fail(&weak, "WebView2 returned no controller".into()),
+            }
+            Ok(())
+        },
+    ));
+
+    // SAFETY: `parent` is the GPUI window's HWND, valid for the life of the window.
+    if let Err(e) = unsafe { env.CreateCoreWebView2Controller(parent, &handler) } {
+        fail(&failure, format!("Could not create the web view: {e}"));
+    }
+}
+
+fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<PageInner>>) {
+    // The tab may have been closed while the controller was being created; then just clean up.
+    let close = |controller: &ICoreWebView2Controller| {
+        // SAFETY: live interface on its creating thread.
+        let _ = unsafe { controller.Close() };
+    };
+    let Some(page) = weak.upgrade() else {
+        close(&controller);
+        return;
+    };
+    let (tab, sender) = {
+        let inner = page.borrow();
+        if !matches!(inner.state, State::Pending(_)) {
+            drop(inner);
+            close(&controller);
+            return;
+        }
+        (inner.tab, inner.sender.clone())
+    };
+
+    // SAFETY: live interface on its creating thread.
+    let webview = match unsafe { controller.CoreWebView2() } {
+        Ok(webview) => webview,
+        Err(e) => {
+            close(&controller);
+            fail(weak, format!("Could not set up the web view: {e}"));
+            return;
+        }
+    };
+
+    // From here on dropping `ready` removes whatever was registered and closes the controller.
+    let mut ready = Ready {
+        controller,
+        webview,
+        tokens: Tokens::default(),
+        bounds: None,
+        // Hidden below, before anything can show it.
+        visible: Some(false),
+    };
+    let mut setup = || -> windows::core::Result<()> {
+        // A new controller is visible by default; pages stay hidden until the app shows the
+        // active one, so two pages are never stacked.
+        // SAFETY: live interface on its creating thread.
+        unsafe { ready.controller.SetIsVisible(false)? };
+        handlers::register(
+            &ready.controller,
+            &ready.webview,
+            tab,
+            &sender,
+            &mut ready.tokens,
+        )
+    };
+    if let Err(e) = setup() {
+        drop(ready);
+        fail(weak, format!("Could not set up the web view: {e}"));
+        return;
+    }
+
+    let queued = {
+        let mut inner = page.borrow_mut();
+        match std::mem::replace(&mut inner.state, State::Ready(ready)) {
+            State::Pending(queue) => queue,
+            _ => Vec::new(),
+        }
+    };
+    tracing::info!(?tab, queued = queued.len(), "page ready");
+    for cmd in queued {
+        dispatch(&page, cmd);
+    }
+}

@@ -150,16 +150,22 @@ impl BrowserState {
         Some(id)
     }
 
-    /// Applies an engine event to the active tab. P1 has a single page so events are untagged;
-    /// P2 tags them with a `TabId`.
-    pub fn apply(&mut self, event: &EngineEvent) {
-        let Some(tab) = self.active.and_then(|id| self.tab_mut(id)) else {
+    /// Applies an engine event to the tab it belongs to. Events for a tab that no longer exists
+    /// (it was closed while the event was in flight) are ignored.
+    pub fn apply(&mut self, tab: TabId, event: &EngineEvent) {
+        let Some(tab) = self.tab_mut(tab) else {
             return;
         };
         match event {
             EngineEvent::UrlChanged(url) => tab.url.clone_from(url),
             EngineEvent::TitleChanged(title) => tab.title.clone_from(title),
-            EngineEvent::LoadingChanged { loading, .. } => tab.loading = *loading,
+            EngineEvent::LoadingChanged { loading, .. } => {
+                tab.loading = *loading;
+                if *loading {
+                    // A navigation (including the reload that recovers a crashed page) started.
+                    tab.crashed = false;
+                }
+            }
             EngineEvent::HistoryChanged {
                 can_go_back,
                 can_go_forward,
@@ -167,13 +173,28 @@ impl BrowserState {
                 tab.can_go_back = *can_go_back;
                 tab.can_go_forward = *can_go_forward;
             }
-            EngineEvent::PageFocused | EngineEvent::Failed(_) => {}
+            // Empty bytes mean the page has no favicon (or it could not be fetched): clear it.
+            EngineEvent::FaviconChanged(png) => {
+                tab.favicon = (!png.is_empty()).then(|| png.clone());
+            }
+            EngineEvent::ProcessFailed { .. } => {
+                tab.crashed = true;
+                tab.loading = false;
+            }
+            // Handled by the app, which owns the pages and windows.
+            EngineEvent::NewWindowRequested { .. }
+            | EngineEvent::CloseRequested
+            | EngineEvent::FullscreenChanged(_)
+            | EngineEvent::PageFocused
+            | EngineEvent::Failed(_) => {}
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     /// Opens tabs "a", "b", … in order; returns the state and their ids.
@@ -401,30 +422,41 @@ mod tests {
         assert_eq!(s.closed_stack[0].url, "https://5.test");
     }
 
+    fn loading(loading: bool) -> EngineEvent {
+        EngineEvent::LoadingChanged {
+            loading,
+            success: None,
+            http_status: None,
+        }
+    }
+
     #[test]
-    fn apply_updates_active_tab_only() {
+    fn apply_updates_only_the_tagged_tab_even_when_it_is_not_active() {
         let (mut s, ids) = with_tabs(2);
         s.activate(ids[0]);
-        s.apply(&EngineEvent::TitleChanged("Hello".into()));
-        s.apply(&EngineEvent::LoadingChanged {
-            loading: true,
-            success: None,
-        });
-        assert_eq!(s.tab(ids[0]).map(|t| t.title.as_str()), Some("Hello"));
-        assert_eq!(s.tab(ids[0]).map(|t| t.loading), Some(true));
-        assert_eq!(s.tab(ids[1]).map(|t| t.title.as_str()), Some(""));
-        assert_eq!(s.tab(ids[1]).map(|t| t.loading), Some(false));
+        // Events for the background tab must not touch the active one.
+        s.apply(ids[1], &EngineEvent::TitleChanged("Hello".into()));
+        s.apply(ids[1], &loading(true));
+        assert_eq!(s.tab(ids[1]).map(|t| t.title.as_str()), Some("Hello"));
+        assert_eq!(s.tab(ids[1]).map(|t| t.loading), Some(true));
+        assert_eq!(s.tab(ids[0]).map(|t| t.title.as_str()), Some(""));
+        assert_eq!(s.tab(ids[0]).map(|t| t.loading), Some(false));
     }
 
     #[test]
     fn apply_url_and_history_events() {
         let (mut s, ids) = with_tabs(2);
-        s.activate(ids[1]);
-        s.apply(&EngineEvent::UrlChanged("https://new.test/x".into()));
-        s.apply(&EngineEvent::HistoryChanged {
-            can_go_back: true,
-            can_go_forward: false,
-        });
+        s.apply(
+            ids[1],
+            &EngineEvent::UrlChanged("https://new.test/x".into()),
+        );
+        s.apply(
+            ids[1],
+            &EngineEvent::HistoryChanged {
+                can_go_back: true,
+                can_go_forward: false,
+            },
+        );
         let t = s.tab(ids[1]).expect("tab");
         assert_eq!(t.url, "https://new.test/x");
         assert!(t.can_go_back && !t.can_go_forward);
@@ -432,7 +464,8 @@ mod tests {
         assert_eq!(other.url, "https://a.test");
         assert!(!other.can_go_back);
         // Events with no state effect leave the tab untouched.
-        s.apply(&EngineEvent::PageFocused);
+        s.apply(ids[1], &EngineEvent::PageFocused);
+        s.apply(ids[1], &EngineEvent::FullscreenChanged(true));
         assert_eq!(
             s.tab(ids[1]).map(|t| t.url.as_str()),
             Some("https://new.test/x")
@@ -440,10 +473,53 @@ mod tests {
     }
 
     #[test]
+    fn apply_favicon() {
+        let (mut s, ids) = with_tabs(2);
+        let png: Arc<[u8]> = Arc::from(vec![1u8, 2, 3]);
+        s.apply(ids[0], &EngineEvent::FaviconChanged(png.clone()));
+        assert_eq!(s.tab(ids[0]).and_then(|t| t.favicon.clone()), Some(png));
+        assert!(s.tab(ids[1]).is_some_and(|t| t.favicon.is_none()));
+        // A page without a favicon reports empty bytes, which clears the previous one.
+        s.apply(ids[0], &EngineEvent::FaviconChanged(Arc::from(Vec::new())));
+        assert!(s.tab(ids[0]).is_some_and(|t| t.favicon.is_none()));
+    }
+
+    #[test]
+    fn crash_marks_the_tab_and_a_new_navigation_clears_it() {
+        let (mut s, ids) = with_tabs(2);
+        s.apply(ids[0], &loading(true));
+        s.apply(
+            ids[0],
+            &EngineEvent::ProcessFailed {
+                kind: "RenderProcessExited".into(),
+            },
+        );
+        let t = s.tab(ids[0]).expect("tab");
+        assert!(t.crashed && !t.loading, "crashed tabs stop loading");
+        assert!(
+            s.tab(ids[1]).is_some_and(|t| !t.crashed),
+            "other tabs unaffected"
+        );
+        // Reload (what the crash page's button does) starts a navigation.
+        s.apply(ids[0], &loading(true));
+        assert!(s.tab(ids[0]).is_some_and(|t| !t.crashed));
+    }
+
+    #[test]
+    fn events_for_a_closed_tab_are_ignored() {
+        let (mut s, ids) = with_tabs(2);
+        s.close_tab(ids[1]);
+        s.apply(ids[1], &EngineEvent::TitleChanged("late".into()));
+        s.apply(ids[1], &EngineEvent::UrlChanged("https://late.test".into()));
+        assert_eq!(s.tabs.len(), 1);
+        assert_eq!(s.tab(ids[0]).map(|t| t.title.as_str()), Some(""));
+    }
+
+    #[test]
     fn apply_with_no_tabs_is_noop() {
         let mut s = BrowserState::new();
-        s.apply(&EngineEvent::TitleChanged("x".into()));
-        s.apply(&EngineEvent::Failed("boom".into()));
+        s.apply(TabId(0), &EngineEvent::TitleChanged("x".into()));
+        s.apply(TabId(0), &EngineEvent::Failed("boom".into()));
         assert!(s.tabs.is_empty());
     }
 }

@@ -40,6 +40,12 @@ consistent GPUI UI.
 ### 7.5 Notifications
 - [ ] Web notifications: keep WebView2 default (Windows toast) if permission allowed; verify.
 
+### 7.x Popup policy (found in P2)
+- [ ] Decide what to do with *non-user-initiated* new-window requests (scripted `window.open` /
+      `a.click()` without a click). P2 opens a tab for every request, scripted or not;
+      `NewWindowRequested { user_initiated }` already carries the flag. A Chrome-style popup blocker
+      would drop the scripted ones and show a "popup blocked" bar (outside the content area).
+
 ## Acceptance
 - [ ] Download a large file: progress in our UI, pause/resume works, "Show in folder" works,
       default flyout never appears.
