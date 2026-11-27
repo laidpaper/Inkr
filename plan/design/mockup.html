@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper &amp; Ink Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  /* Tokens — keep in sync with design-spec.md §2 */
+  .paper {
+    --chrome:#EFEAE0; --raised:#F7F4ED; --field:#FFFDF9; --field-focus:#FFFFFF; --popover:#FFFDF9;
+    --border:#E2DCCF; --border-strong:#CFC7B6;
+    --text:#1F1D1A; --text-2:#5F584C; --text-3:#948B7B;
+    --hover:rgba(31,29,26,.06); --press:rgba(31,29,26,.10);
+    --accent:#1F6B4A; --accent-soft:rgba(31,107,74,.14); --on-accent:#FFFDF9;
+    --danger:#B4432F; --shadow:rgba(60,48,28,.12);
+  }
+  .ink {
+    --chrome:#161513; --raised:#1E1D1A; --field:#282622; --field-focus:#2E2C27; --popover:#262420;
+    --border:#34312B; --border-strong:#48443C;
+    --text:#EDE6D6; --text-2:#B8AF9D; --text-3:#857D6E;
+    --hover:rgba(237,230,214,.07); --press:rgba(237,230,214,.12);
+    --accent:#7CC59C; --accent-soft:rgba(124,197,156,.16); --on-accent:#14130F;
+    --danger:#E58A73; --shadow:rgba(0,0,0,.45);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; padding:48px 16px 96px; background:#E7E1D4; color:#1F1D1A;
+    font-family:Inter, "Segoe UI Variable", "Segoe UI", sans-serif;
+  }
+  .serif { font-family:Newsreader, Georgia, serif; }
+  .page { max-width:1240px; margin:0 auto; }
+  .page > header h1 { font-family:Newsreader, Georgia, serif; font-weight:500; font-size:56px; line-height:1.05; letter-spacing:-.02em; margin:0 0 12px; }
+  .page > header p { font-family:Newsreader, Georgia, serif; font-size:20px; line-height:1.5; color:#5F584C; margin:0 0 48px; max-width:720px; }
+  h2.section { font-family:Newsreader, Georgia, serif; font-weight:500; font-size:30px; letter-spacing:-.01em; margin:72px 0 6px; }
+  p.caption { color:#5F584C; font-size:14px; margin:0 0 20px; }
+
+  /* Window frame */
+  .win { border-radius:12px; overflow:hidden; box-shadow:0 30px 80px rgba(40,30,10,.22), 0 2px 8px rgba(40,30,10,.12); background:var(--raised); color:var(--text); }
+  .tabstrip { height:44px; background:var(--chrome); display:flex; align-items:flex-end; padding:8px 0 0 8px; gap:0; }
+  .tab { position:relative; height:36px; min-width:72px; max-width:232px; flex:1 1 232px; display:flex; align-items:center; gap:8px; padding:0 8px 0 12px; font-size:14px; color:var(--text-2); }
+  .tab .title { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tab.inactive::after { content:""; position:absolute; right:0; top:9px; height:18px; width:1px; background:var(--border-strong); }
+  .tab.inactive.hover::before { content:""; position:absolute; inset:3px 3px 3px 3px; background:var(--hover); border-radius:9px; z-index:0; }
+  .tab.inactive.hover > * { position:relative; z-index:1; }
+  .tab.inactive.hover, .tab.inactive.hover .title { color:var(--text); }
+  .tab.inactive.hover::after, .tab.before-active::after { display:none; }
+  .tab.active { background:var(--raised); color:var(--text); font-weight:500; border-radius:12px 12px 0 0; }
+  .fav { width:16px; height:16px; border-radius:4px; flex:none; display:grid; place-items:center; font-size:10px; font-weight:600; color:#fff; }
+  .close { width:22px; height:22px; border-radius:6px; display:grid; place-items:center; color:var(--text-2); flex:none; }
+  .close.hov { background:var(--hover); color:var(--text); }
+  .newtab { width:30px; height:30px; margin:0 0 3px 6px; border-radius:9px; display:grid; place-items:center; color:var(--text-2); flex:none; }
+  .strip-fill { flex:1 1 40px; }
+
+  .toolbar { height:52px; display:flex; align-items:center; gap:4px; padding:0 10px; border-bottom:1px solid var(--border); position:relative; }
+  .btn { width:34px; height:34px; border-radius:9px; display:grid; place-items:center; color:var(--text-2); flex:none; }
+  .btn.hov { background:var(--hover); color:var(--text); }
+  .btn.prs { background:var(--press); color:var(--text); }
+  .btn.dis { color:var(--text-3); opacity:.55; }
+  .omni { flex:1; height:38px; border-radius:19px; background:var(--field); border:1px solid var(--border); display:flex; align-items:center; gap:8px; padding:0 12px; font-size:15px; margin:0 6px; min-width:0; }
+  .omni .url { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .omni .host { color:var(--text); }
+  .omni .rest, .omni .ph { color:var(--text-3); }
+  .omni .ico { color:var(--text-3); flex:none; }
+  .omni.focus { background:var(--field-focus); border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .omni.focus .sel { background:var(--accent-soft); color:var(--text); }
+  .badge { font-size:12.5px; font-weight:500; padding:2px 8px; border-radius:999px; background:var(--hover); color:var(--text-2); }
+  .progress { position:absolute; left:0; bottom:-1px; height:2px; width:38%; background:var(--accent); }
+
+  .content { height:560px; position:relative; overflow:hidden; }
+  svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  svg.i16 { width:16px; height:16px; } svg.i14 { width:14px; height:14px; }
+  .spin { color:var(--accent); animation:spin .9s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* New tab page */
+  .ntp { background:var(--raised); height:100%; display:flex; flex-direction:column; align-items:center; padding:88px 24px 0; }
+  .ntp h3 { font-family:Newsreader, Georgia, serif; font-weight:500; font-size:64px; line-height:68px; letter-spacing:-.02em; margin:0; text-align:center; }
+  .ntp .lede { font-family:Newsreader, Georgia, serif; font-size:20px; line-height:30px; color:var(--text-2); margin:12px 0 0; text-align:center; }
+  .ntp .search { margin-top:40px; width:min(640px,100%); height:56px; border-radius:28px; background:var(--field); border:1px solid var(--border); display:flex; align-items:center; gap:12px; padding:0 22px; font-size:17px; color:var(--text-3); }
+  .sites { margin-top:48px; display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  .site { width:136px; height:112px; border-radius:12px; background:var(--field); border:1px solid var(--border); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+  .site .fav { width:24px; height:24px; border-radius:6px; font-size:13px; }
+  .site span { font-family:Newsreader, Georgia, serif; font-size:16px; }
+
+  /* Web page placeholder (stands for WebView2 content) */
+  .web { position:absolute; inset:0; background:#FFFFFF; color:#222; padding:56px 0 0; }
+  .ink .web { background:#121212; color:#ddd; }
+  .web .art { max-width:680px; margin:0 auto; padding:0 24px; }
+  .web .kicker { font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.55; }
+  .web h4 { font-family:Georgia, serif; font-size:40px; line-height:1.12; margin:12px 0 18px; font-weight:400; }
+  .web .line { height:12px; border-radius:6px; background:currentColor; opacity:.09; margin:12px 0; }
+  .webtag { position:absolute; right:14px; bottom:12px; font-size:12px; padding:4px 10px; border-radius:999px; background:rgba(0,0,0,.06); color:#777; }
+  .ink .webtag { background:rgba(255,255,255,.06); color:#999; }
+
+  /* Popup (separate window per ADR-004) */
+  .popup { position:absolute; left:132px; right:160px; top:-4px; background:var(--popover); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 12px 32px var(--shadow), 0 2px 6px var(--shadow); z-index:5; }
+  .row { height:36px; border-radius:8px; padding:0 10px; display:flex; align-items:center; gap:10px; font-size:14px; color:var(--text); }
+  .row .ico { color:var(--text-2); display:grid; }
+  .row .u { color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .kbd { margin-left:auto; font-size:12.5px; font-weight:500; color:var(--text-3); }
+  .row.sel { background:var(--accent-soft); }
+  .row.hov { background:var(--hover); }
+  .sep { height:1px; background:var(--border); margin:6px 0; }
+
+  /* Component sheet */
+  .sheet { border-radius:12px; padding:28px; display:grid; gap:28px; }
+  .sheet .lbl { font-size:12.5px; font-weight:500; letter-spacing:.01em; color:var(--text-3); text-transform:uppercase; margin-bottom:10px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr)); gap:24px; }
+  .strip-demo { background:var(--chrome); border-radius:10px; padding:8px 8px 0; display:flex; align-items:flex-end; }
+  .strip-demo .tab { flex:0 1 200px; }
+  .states { display:flex; gap:18px; flex-wrap:wrap; align-items:center; }
+  .state { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--text-3); }
+  .toolbar-demo { background:var(--raised); border:1px solid var(--border); border-radius:10px; height:52px; display:flex; align-items:center; padding:0 10px; }
+  .menu-demo { position:relative; width:280px; background:var(--popover); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 12px 32px var(--shadow), 0 2px 6px var(--shadow); }
+  .primary { height:38px; border-radius:19px; padding:0 18px; background:var(--accent); color:var(--on-accent); font-weight:500; font-size:14px; display:inline-flex; align-items:center; }
+  .crash { background:var(--raised); border:1px solid var(--border); border-radius:12px; padding:40px; }
+  .crash h5 { font-family:Newsreader, Georgia, serif; font-weight:500; font-size:28px; line-height:34px; margin:0 0 10px; letter-spacing:-.01em; }
+  .crash p { font-family:Newsreader, Georgia, serif; font-size:18px; line-height:28px; color:var(--text-2); margin:0 0 22px; max-width:520px; }
+
+  /* Swatches */
+  .swatches { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .sw { border-radius:10px; overflow:hidden; border:1px solid rgba(0,0,0,.08); background:#fff; font-size:12px; }
+  .sw div:first-child { height:54px; }
+  .sw div:last-child { padding:8px 10px; line-height:1.4; color:#5F584C; }
+  .sw b { color:#1F1D1A; font-weight:600; }
+
+  .type-row { display:flex; align-items:baseline; gap:24px; padding:14px 0; border-bottom:1px solid #E2DCCF; }
+  .type-row code { width:120px; flex:none; font-size:12px; color:#948B7B; }
+  @media (max-width:760px) {
+    .page > header h1 { font-size:40px; }
+    .ntp h3 { font-size:44px; line-height:48px; }
+    .popup { left:12px; right:12px; }
+    .hide-sm { display:none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+</svg>
+
+<div class="page">
+  <header>
+    <h1>Paper &amp; Ink</h1>
+    <p>The V-Browser look: warm paper instead of white, warm near-black text, a big editorial serif for our own pages, and quiet controls. Spec: <code>plan/design/design-spec.md</code>.</p>
+  </header>
+
+  <!-- ===== Window 1: Paper, new tab page ===== -->
+  <h2 class="section">Paper: new tab</h2>
+  <p class="caption">Light theme. One tab is loading, the cursor is over another. The new-tab page is drawn by GPUI, so it can use the serif.</p>
+  <div class="win paper">
+    <div class="tabstrip">
+      <div class="tab inactive hover">
+        <div class="fav" style="background:#8B5E3C">L</div><span class="title">The Long Read — Essays on slow living</span>
+        <div class="close hov"><svg class="i i14"><use href="#x"/></svg></div>
+      </div>
+      <div class="tab inactive before-active">
+        <svg class="i i16 spin"><use href="#loader"/></svg><span class="title">Rust Programming Language</span>
+      </div>
+      <div class="tab active">
+        <svg class="i i16" style="color:var(--text-2)"><use href="#globe"/></svg><span class="title">New tab</span>
+        <div class="close"><svg class="i i14"><use href="#x"/></svg></div>
+      </div>
+      <div class="tab inactive hide-sm">
+        <div class="fav" style="background:#3E6A8A">W</div><span class="title">Weather · Hanoi</span>
+      </div>
+      <div class="newtab"><svg class="i i16"><use href="#plus"/></svg></div>
+      <div class="strip-fill"></div>
+    </div>
+    <div class="toolbar">
+      <div class="btn hov"><svg class="i"><use href="#arrow-left"/></svg></div>
+      <div class="btn dis"><svg class="i"><use href="#arrow-right"/></svg></div>
+      <div class="btn"><svg class="i"><use href="#rotate-cw"/></svg></div>
+      <div class="omni">
+        <svg class="i i16 ico"><use href="#search"/></svg>
+        <span class="url ph">Search or enter address</span>
+      </div>
+      <div class="btn"><svg class="i"><use href="#ellipsis"/></svg></div>
+    </div>
+    <div class="content">
+      <div class="ntp">
+        <h3>Where to next?</h3>
+        <p class="lede">Your tabs are resting. Your page is waiting.</p>
+        <div class="search"><svg class="i"><use href="#search"/></svg>Search the web or type an address</div>
+        <div class="sites">
+          <div class="site"><div class="fav" style="background:#8B5E3C">L</div><span>The Long Read</span></div>
+          <div class="site"><div class="fav" style="background:#B4532F">R</div><span>Rust Docs</span></div>
+          <div class="site"><div class="fav" style="background:#3E6A8A">W</div><span>Weather</span></div>
+          <div class="site"><div class="fav" style="background:#1F6B4A">F</div><span>Field Notes</span></div>
+          <div class="site hide-sm"><div class="fav" style="background:#6B5B8A">M</div><span>Mail</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Window 2: Ink, focused omnibox + suggestions ===== -->
+  <h2 class="section">Ink: browsing a page</h2>
+  <p class="caption">Dark theme with beige text. The address bar is focused and showing suggestions. The popup is a separate window (ADR-004), which is why it can sit over the page.</p>
+  <div class="win ink">
+    <div class="tabstrip">
+      <div class="tab active">
+        <div class="fav" style="background:#8B5E3C">L</div><span class="title">On the quiet pleasure of reading</span>
+        <div class="close"><svg class="i i14"><use href="#x"/></svg></div>
+      </div>
+      <div class="tab inactive">
+        <div class="fav" style="background:#B4532F">R</div><span class="title">std::collections — Rust</span>
+      </div>
+      <div class="tab inactive hide-sm">
+        <svg class="i i16" style="color:var(--danger)"><use href="#alert"/></svg><span class="title">Page crashed</span>
+      </div>
+      <div class="newtab"><svg class="i i16"><use href="#plus"/></svg></div>
+      <div class="strip-fill"></div>
+    </div>
+    <div class="toolbar">
+      <div class="btn"><svg class="i"><use href="#arrow-left"/></svg></div>
+      <div class="btn dis"><svg class="i"><use href="#arrow-right"/></svg></div>
+      <div class="btn"><svg class="i"><use href="#x"/></svg></div>
+      <div class="omni focus">
+        <svg class="i i16 ico"><use href="#lock"/></svg>
+        <span class="url"><span class="sel">https://thelongread.example/essays/quiet-pleasure</span></span>
+        <span class="badge">110%</span>
+        <svg class="i i16 ico"><use href="#star"/></svg>
+      </div>
+      <div class="btn"><svg class="i"><use href="#ellipsis"/></svg></div>
+      <div class="progress"></div>
+    </div>
+    <div class="content">
+      <div class="popup">
+        <div class="row sel"><span class="ico"><svg class="i i16"><use href="#globe"/></svg></span><span>thelongread.example/essays/quiet-pleasure</span></div>
+        <div class="row hov"><span class="ico"><svg class="i i16"><use href="#clock"/></svg></span><span>On the quiet pleasure of reading</span><span class="u">— thelongread.example</span></div>
+        <div class="row"><span class="ico"><svg class="i i16"><use href="#clock"/></svg></span><span>Essays archive</span><span class="u">— thelongread.example/essays</span></div>
+        <div class="sep"></div>
+        <div class="row"><span class="ico"><svg class="i i16"><use href="#search"/></svg></span><span>Search “quiet pleasure”</span><span class="kbd">Shift+Enter</span></div>
+      </div>
+      <div class="web">
+        <div class="art">
+          <div class="kicker">Essay</div>
+          <h4>On the quiet pleasure of reading</h4>
+          <div class="line" style="width:92%"></div><div class="line" style="width:97%"></div>
+          <div class="line" style="width:88%"></div><div class="line" style="width:95%"></div>
+          <div class="line" style="width:60%"></div><br>
+          <div class="line" style="width:96%"></div><div class="line" style="width:90%"></div>
+          <div class="line" style="width:93%"></div>
+        </div>
+        <span class="webtag">Website content (WebView2): not our styling</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Components ===== -->
+  <h2 class="section">Components</h2>
+  <p class="caption">Every state of each piece, Paper on the left and Ink on the right.</p>
+  <div class="grid2">
+    <div class="sheet win paper">
+      <div>
+        <div class="lbl">Tabs: hover · loading · active · inactive</div>
+        <div class="strip-demo">
+          <div class="tab inactive hover"><div class="fav" style="background:#3E6A8A">W</div><span class="title">Hovered tab</span><div class="close hov"><svg class="i i14"><use href="#x"/></svg></div></div>
+          <div class="tab inactive before-active"><svg class="i i16 spin"><use href="#loader"/></svg><span class="title">Loading…</span></div>
+          <div class="tab active"><div class="fav" style="background:#8B5E3C">L</div><span class="title">Active tab</span><div class="close"><svg class="i i14"><use href="#x"/></svg></div></div>
+          <div class="tab inactive"><div class="fav" style="background:#1F6B4A">F</div><span class="title">Inactive</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Toolbar buttons</div>
+        <div class="states">
+          <div class="state"><div class="btn"><svg class="i"><use href="#arrow-left"/></svg></div>rest</div>
+          <div class="state"><div class="btn hov"><svg class="i"><use href="#arrow-left"/></svg></div>hover</div>
+          <div class="state"><div class="btn prs"><svg class="i"><use href="#arrow-left"/></svg></div>pressed</div>
+          <div class="state"><div class="btn dis"><svg class="i"><use href="#arrow-left"/></svg></div>disabled</div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Address bar: rest · focused</div>
+        <div class="toolbar-demo"><div class="omni"><svg class="i i16 ico"><use href="#lock"/></svg><span class="url"><span class="host">rust-lang.org</span><span class="rest">/learn/get-started</span></span><svg class="i i16 ico"><use href="#star"/></svg></div></div>
+        <div style="height:10px"></div>
+        <div class="toolbar-demo"><div class="omni focus"><svg class="i i16 ico"><use href="#lock"/></svg><span class="url"><span class="sel">https://www.rust-lang.org/learn/get-started</span></span></div></div>
+      </div>
+      <div>
+        <div class="lbl">Menu (popup window)</div>
+        <div class="menu-demo">
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#plus"/></svg></span>New tab<span class="kbd">Ctrl+T</span></div>
+          <div class="row hov"><span class="ico"><svg class="i i16"><use href="#clock"/></svg></span>History<span class="kbd">Ctrl+H</span></div>
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#star"/></svg></span>Bookmarks<span class="kbd">Ctrl+Shift+O</span></div>
+          <div class="sep"></div>
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#search"/></svg></span>Find in page<span class="kbd">Ctrl+F</span></div>
+        </div>
+      </div>
+      <div class="crash">
+        <h5>This page stopped working.</h5>
+        <p>Something went wrong while showing this page. Your other tabs are fine. Reloading usually fixes it.</p>
+        <span class="primary">Reload</span>
+      </div>
+    </div>
+
+    <div class="sheet win ink">
+      <div>
+        <div class="lbl">Tabs: hover · loading · active · inactive</div>
+        <div class="strip-demo">
+          <div class="tab inactive hover"><div class="fav" style="background:#3E6A8A">W</div><span class="title">Hovered tab</span><div class="close hov"><svg class="i i14"><use href="#x"/></svg></div></div>
+          <div class="tab inactive before-active"><svg class="i i16 spin"><use href="#loader"/></svg><span class="title">Loading…</span></div>
+          <div class="tab active"><div class="fav" style="background:#8B5E3C">L</div><span class="title">Active tab</span><div class="close"><svg class="i i14"><use href="#x"/></svg></div></div>
+          <div class="tab inactive"><div class="fav" style="background:#1F6B4A">F</div><span class="title">Inactive</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Toolbar buttons</div>
+        <div class="states">
+          <div class="state"><div class="btn"><svg class="i"><use href="#arrow-left"/></svg></div>rest</div>
+          <div class="state"><div class="btn hov"><svg class="i"><use href="#arrow-left"/></svg></div>hover</div>
+          <div class="state"><div class="btn prs"><svg class="i"><use href="#arrow-left"/></svg></div>pressed</div>
+          <div class="state"><div class="btn dis"><svg class="i"><use href="#arrow-left"/></svg></div>disabled</div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Address bar: rest · focused</div>
+        <div class="toolbar-demo"><div class="omni"><svg class="i i16 ico"><use href="#lock"/></svg><span class="url"><span class="host">rust-lang.org</span><span class="rest">/learn/get-started</span></span><svg class="i i16 ico"><use href="#star"/></svg></div></div>
+        <div style="height:10px"></div>
+        <div class="toolbar-demo"><div class="omni focus"><svg class="i i16 ico"><use href="#lock"/></svg><span class="url"><span class="sel">https://www.rust-lang.org/learn/get-started</span></span></div></div>
+      </div>
+      <div>
+        <div class="lbl">Menu (popup window)</div>
+        <div class="menu-demo">
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#plus"/></svg></span>New tab<span class="kbd">Ctrl+T</span></div>
+          <div class="row hov"><span class="ico"><svg class="i i16"><use href="#clock"/></svg></span>History<span class="kbd">Ctrl+H</span></div>
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#star"/></svg></span>Bookmarks<span class="kbd">Ctrl+Shift+O</span></div>
+          <div class="sep"></div>
+          <div class="row"><span class="ico"><svg class="i i16"><use href="#search"/></svg></span>Find in page<span class="kbd">Ctrl+F</span></div>
+        </div>
+      </div>
+      <div class="crash">
+        <h5>This page stopped working.</h5>
+        <p>Something went wrong while showing this page. Your other tabs are fine. Reloading usually fixes it.</p>
+        <span class="primary">Reload</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Type ===== -->
+  <h2 class="section">Type</h2>
+  <p class="caption">The serif is for our own pages. The sans is for controls and URLs.</p>
+  <div>
+    <div class="type-row"><code>display_xl 64</code><span class="serif" style="font-size:64px;font-weight:500;letter-spacing:-.02em;line-height:1">Where to next?</span></div>
+    <div class="type-row"><code>display_l 44</code><span class="serif" style="font-size:44px;font-weight:500;letter-spacing:-.015em;line-height:1.1">History</span></div>
+    <div class="type-row"><code>title 28</code><span class="serif" style="font-size:28px;font-weight:500;letter-spacing:-.01em">This page stopped working.</span></div>
+    <div class="type-row"><code>lede 20</code><span class="serif" style="font-size:20px;color:#5F584C">Your tabs are resting. Your page is waiting.</span></div>
+    <div class="type-row"><code>body_serif 18</code><span class="serif" style="font-size:18px">Pages you visit appear here, grouped by day.</span></div>
+    <div class="type-row"><code>ui_l 15</code><span style="font-size:15px">rust-lang.org/learn/get-started</span></div>
+    <div class="type-row"><code>ui_m 14</code><span style="font-size:14px">Rust Programming Language · New tab · History</span></div>
+    <div class="type-row"><code>ui_s 12.5</code><span style="font-size:12.5px;font-weight:500">110% · Ctrl+T</span></div>
+  </div>
+
+  <!-- ===== Swatches ===== -->
+  <h2 class="section">Colors</h2>
+  <p class="caption">Paper (top) and Ink (bottom). Exact values are in the spec §2.</p>
+  <div class="swatches" id="sw-paper"></div>
+  <div style="height:12px"></div>
+  <div class="swatches" id="sw-ink"></div>
+</div>
+
+<script>
+  const names = ["chrome","raised","field","popover","border","border-strong","text","text-2","text-3","accent","accent-soft","danger"];
+  for (const [theme, id] of [["paper","sw-paper"],["ink","sw-ink"]]) {
+    const probe = document.createElement("div");
+    probe.className = theme;
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const host = document.getElementById(id);
+    for (const n of names) {
+      const v = cs.getPropertyValue("--" + n).trim();
+      const el = document.createElement("div");
+      el.className = "sw";
+      el.innerHTML = `<div style="background:${v}"></div><div><b>${n.replace("-", "_")}</b><br>${v}</div>`;
+      host.appendChild(el);
+    }
+    probe.remove();
+  }
+</script>
+</body>
+</html>

@@ -19,10 +19,10 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 - [x] Unit tests for all ops (table-driven).
 
 ### 1.2 Theme
-- [ ] `ui::theme::Theme` (or wrap gpui-component theme): colors for background, surface,
-      border, text, muted text, accent, tab active/inactive/hover; sizes (tab height 34,
-      toolbar height 40, radius 6, font sizes).
-- [ ] Light + dark variants; follow system appearance (`window.appearance()`), switchable later.
+> **Superseded by phase PD** (`plan/phases/PD-visual-design.md`). Do PD.2–PD.5 here. All
+> sizes, colors, fonts and component states in 1.3–1.5 come from `plan/design/design-spec.md`
+> (e.g. tab strip 44 / tabs 36, toolbar 52, omnibox pill 38) — not the older numbers below.
+- [ ] Theme tokens, fonts, icons and light/dark switching done per PD.
 
 ### 1.3 Tab strip (`ui::tab_strip`)
 - [ ] Horizontal list of tabs: favicon (placeholder dot until P2), title (ellipsis), close

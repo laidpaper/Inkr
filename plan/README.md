@@ -28,6 +28,7 @@ A fast, lightweight desktop browser for Windows.
 | [backlog.md](backlog.md) | Feature ideas *after* the core phases |
 | [decisions/](decisions/) | Architecture Decision Records (ADRs) |
 | [notes/](notes/) | Findings from spikes and implementation (created as needed) |
+| [design/](design/) | Visual design: `design-spec.md` (source of truth) and `mockup.html` |
 | [reviews/](reviews/) | Code reviews per phase — **open findings must be fixed before the next phase** |
 
 ## Status
@@ -35,6 +36,7 @@ A fast, lightweight desktop browser for Windows.
 | Phase | File | Status |
 |---|---|---|
 | P0 — Bootstrap & spike | [phases/P0-bootstrap-spike.md](phases/P0-bootstrap-spike.md) | ✅ Done |
+| PD — Visual design ("Paper & Ink") | [phases/PD-visual-design.md](phases/PD-visual-design.md) | 🟨 Design approved; code (PD.2–PD.5) next, before P1.2 |
 | P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | 🟨 In progress (1.1, url_input done) |
 | P2 — Multi-tab engine | [phases/P2-multi-tab-engine.md](phases/P2-multi-tab-engine.md) | ⬜ Not started |
 | P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | ⬜ Not started |
