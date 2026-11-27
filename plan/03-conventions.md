@@ -45,6 +45,9 @@
   (table-driven).
 - `storage`: tests against an in-memory SQLite DB.
 - `engine`/`app`: manual test checklist per phase (in the phase file's "Acceptance" section).
+- UI behavior can be smoke-tested **without touching the user's mouse or keyboard** with
+  `scripts/ui-smoke.ps1` (window messages to the app's own window only). Never use `SetCursorPos`,
+  `mouse_event` or `SendInput` on the user's machine.
   Run it before marking a phase done.
 
 ## Git

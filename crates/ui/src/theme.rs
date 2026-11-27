@@ -66,6 +66,10 @@ pub struct Palette {
     pub on_accent: Hsla,
     pub danger: Hsla,
     pub shadow: Hsla,
+    /// Window-control circles (macOS/Linux style): close, minimize, maximize.
+    pub control_close: Hsla,
+    pub control_minimize: Hsla,
+    pub control_maximize: Hsla,
 }
 
 impl Palette {
@@ -90,6 +94,9 @@ impl Palette {
             on_accent: rgb(0xFFFDF9).into(),
             danger: rgb(0xB4432F).into(),
             shadow: rgba(0x3C301C1F).into(), // .12
+            control_close: rgb(0xFF5F57).into(),
+            control_minimize: rgb(0xFEBC2E).into(),
+            control_maximize: rgb(0x28C840).into(),
         }
     }
 
@@ -114,6 +121,9 @@ impl Palette {
             on_accent: rgb(0x14130F).into(),
             danger: rgb(0xE58A73).into(),
             shadow: rgba(0x00000073).into(), // .45
+            control_close: rgb(0xFF5F57).into(),
+            control_minimize: rgb(0xFEBC2E).into(),
+            control_maximize: rgb(0x28C840).into(),
         }
     }
 

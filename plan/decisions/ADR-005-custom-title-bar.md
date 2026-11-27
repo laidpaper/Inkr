@@ -14,8 +14,11 @@ self-contained.
 1. The window is created with `TitlebarOptions { appears_transparent: true, .. }`: Windows draws no
    title bar and GPUI treats the top of the client area as ours (resize borders and the maximized
    frame are still handled by GPUI).
-2. The 44px tab strip is the title bar. Right-aligned, full strip height: **Minimize, Maximize/
-   Restore, Close**, 46px wide each, hover `hover`/`press`, Close hovers `danger`.
+2. The 44px tab strip is the title bar. At its right end: **Minimize, Maximize/Restore, Close** as
+   plain colored circles with no glyph (macOS/Linux style; amended 2026-11-27 at the user's
+   request, replacing the 46px Windows-style caption buttons). Colors and metrics are in
+   `plan/design/design-spec.md`;
+   `window_controls::SIDE` switches the group between the right and left end.
 3. **Hit testing (Windows):** GPUI answers `WM_NCHITTEST` with the *first* registered
    `WindowControlArea` whose hitbox is under the mouse. So:
    - the Min/Max/Close buttons carry `WindowControlArea::{Min,Max,Close}` and are *siblings* of the
@@ -24,7 +27,7 @@ self-contained.
      `.occlude()` so clicks on them reach their own handlers instead of becoming a window drag;
    - double-click on a drag region maximizes through Windows' default caption behavior; the Max
      button gets Windows 11 snap-layouts for free (`HTMAXBUTTON`).
-4. Icons are the Lucide set already used (`minus`, `square`, `copy` for restore, `x`), 14px.
+4. The circles carry no icons, so the window-control icons added for the Windows-style version were removed.
 5. The window title (taskbar, Alt+Tab) is still set with `window.set_window_title`.
 
 ## Corrections found by testing with real mouse input (2026-11-27)

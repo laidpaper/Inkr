@@ -11,7 +11,7 @@ use vbrowser_core::TabId;
 use crate::{
     icons::Icon,
     theme::{metrics, type_scale, Palette, PaletteExt as _},
-    window_controls::WindowControls,
+    window_controls::{Side, WindowControls, SIDE},
 };
 
 /// Height in logical px of the top band reserved for resizing the window (GPUI's own top resize
@@ -102,7 +102,33 @@ impl RenderOnce for TabStrip {
         // The strip is the window's title bar (ADR-005). The drag region and the window controls
         // are siblings: GPUI answers `WM_NCHITTEST` with the first matching area, so controls
         // nested inside the drag region would never be hit.
-        div()
+        let drag = div()
+            .id("tab-strip-drag")
+            // `occlude`: see the note in `window_controls.rs`; without it the focusable
+            // root swallows the click and the window cannot be dragged.
+            .occlude()
+            .window_control_area(WindowControlArea::Drag)
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .pt(px(metrics::TAB_STRIP_HEIGHT - metrics::TAB_HEIGHT))
+            .pl(px(8.))
+            .flex()
+            .flex_row()
+            .items_end()
+            .child(
+                div()
+                    .id("tabs")
+                    .flex()
+                    .flex_row()
+                    .items_end()
+                    .min_w_0()
+                    .overflow_x_scroll()
+                    .children(children),
+            )
+            .child(new_tab);
+
+        let strip = div()
             .id("tab-strip")
             .relative()
             .flex_none()
@@ -110,48 +136,25 @@ impl RenderOnce for TabStrip {
             .h(px(metrics::TAB_STRIP_HEIGHT))
             .bg(p.chrome)
             .flex()
-            .flex_row()
-            .child(
-                div()
-                    .id("tab-strip-drag")
-                    // `occlude`: see the note in `window_controls.rs`; without it the focusable
-                    // root swallows the click and the window cannot be dragged.
-                    .occlude()
-                    .window_control_area(WindowControlArea::Drag)
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .pt(px(metrics::TAB_STRIP_HEIGHT - metrics::TAB_HEIGHT))
-                    .pl(px(8.))
-                    .flex()
-                    .flex_row()
-                    .items_end()
-                    .child(
-                        div()
-                            .id("tabs")
-                            .flex()
-                            .flex_row()
-                            .items_end()
-                            .min_w_0()
-                            .overflow_x_scroll()
-                            .children(children),
-                    )
-                    .child(new_tab),
-            )
-            .child(WindowControls)
-            // A thin invisible band at the very top that blocks the drag region and the window
-            // buttons beneath it. GPUI only offers the top resize border when no window-control
-            // area matches, so without this the whole strip, up to y=0, would be "caption" and the
-            // window could not be resized from its top edge.
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(RESIZE_BAND))
-                    .occlude(),
-            )
+            .flex_row();
+        // The controls sit at whichever end `window_controls::SIDE` says.
+        let strip = match SIDE {
+            Side::Right => strip.child(drag).child(WindowControls),
+            Side::Left => strip.child(WindowControls).child(drag),
+        };
+        // A thin invisible band at the very top that blocks the drag region and the window
+        // buttons beneath it. GPUI only offers the top resize border when no window-control
+        // area matches, so without this the whole strip, up to y=0, would be "caption" and the
+        // window could not be resized from its top edge.
+        strip.child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(RESIZE_BAND))
+                .occlude(),
+        )
     }
 }
 

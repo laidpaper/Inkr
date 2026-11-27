@@ -71,6 +71,8 @@ impl BrowserWindow {
         let subscriptions = vec![
             cx.subscribe_in(&omnibox, window, Self::on_omnibox_event),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
+            // The window-control circles turn grey while the window is in the background.
+            cx.observe_window_activation(window, |_, _, cx| cx.notify()),
         ];
 
         // Like a fresh browser: start with the address bar ready for typing. Deferred because

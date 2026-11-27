@@ -1,20 +1,41 @@
-//! Minimize / Maximize-Restore / Close for the custom title bar (ADR-005).
+//! Close / Minimize / Maximize-Restore as colored circles (macOS and Linux style) for the custom
+//! title bar (ADR-005). A circle darkens slightly when the pointer is over it, and the circles
+//! turn grey while the window is not active.
 //!
-//! The buttons carry `WindowControlArea`s: on Windows GPUI answers `WM_NCHITTEST` with them, so
-//! Windows itself performs minimize/maximize/close (and shows snap layouts on Maximize). They
-//! must therefore be *siblings* of the drag region in the tree, never children of it.
+//! Each circle sits in a larger transparent hit box carrying a `WindowControlArea`: on Windows GPUI
+//! answers `WM_NCHITTEST` with it, so Windows itself minimizes/maximizes/closes (and shows snap
+//! layouts on Maximize). The hit boxes must be *siblings* of the drag region in the tree, never
+//! children of it, and each must `occlude()` the mouse (see ADR-005).
 
 use gpui::{
-    div, prelude::*, px, App, IntoElement, RenderOnce, SharedString, Window, WindowControlArea,
+    div, prelude::*, px, App, Hsla, IntoElement, RenderOnce, SharedString, Window,
+    WindowControlArea,
 };
 
-use crate::{
-    icons::Icon,
-    theme::{Palette, PaletteExt as _},
-};
+use crate::theme::{Palette, PaletteExt as _};
 
-pub const CONTROL_WIDTH: f32 = 46.0;
-const CONTROL_ICON: f32 = 14.0;
+/// Which end of the tab strip holds the controls. macOS puts them on the left (close, minimize,
+/// maximize); most Linux desktops on the right (minimize, maximize, close).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Change this one value to move the controls.
+pub const SIDE: Side = Side::Right;
+
+const CIRCLE: f32 = 14.0;
+const HIT_BOX: f32 = 20.0;
+const GAP: f32 = 2.0;
+const PADDING_X: f32 = 12.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Close,
+    Minimize,
+    Maximize,
+}
 
 #[derive(IntoElement)]
 pub struct WindowControls;
@@ -22,80 +43,64 @@ pub struct WindowControls;
 impl RenderOnce for WindowControls {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
-        let maximize_icon = if window.is_maximized() {
-            Icon::Copy // "restore"
-        } else {
-            Icon::Square
+        let active = window.is_window_active();
+
+        let order = match SIDE {
+            Side::Right => [Kind::Minimize, Kind::Maximize, Kind::Close],
+            Side::Left => [Kind::Close, Kind::Minimize, Kind::Maximize],
         };
 
         div()
             .id("window-controls")
             .flex_none()
             .h_full()
+            .px(px(PADDING_X))
             .flex()
             .flex_row()
-            .child(control(
-                "window-min",
-                Icon::Minus,
-                WindowControlArea::Min,
-                false,
-                &p,
-            ))
-            .child(control(
-                "window-max",
-                maximize_icon,
-                WindowControlArea::Max,
-                false,
-                &p,
-            ))
-            .child(control(
-                "window-close",
-                Icon::X,
-                WindowControlArea::Close,
-                true,
-                &p,
-            ))
+            .items_center()
+            .gap(px(GAP))
+            .children(order.map(|kind| control(kind, active, &p)))
     }
 }
 
-fn control(
-    id: &'static str,
-    icon: Icon,
-    area: WindowControlArea,
-    is_close: bool,
-    p: &Palette,
-) -> impl IntoElement {
-    let (hover_bg, hover_fg, press_bg) = if is_close {
-        (p.danger, p.on_accent, p.danger.opacity(0.85))
-    } else {
-        (p.hover, p.text, p.press)
+fn control(kind: Kind, active: bool, p: &Palette) -> impl IntoElement {
+    let (id, area, color) = match kind {
+        Kind::Close => ("window-close", WindowControlArea::Close, p.control_close),
+        Kind::Minimize => ("window-min", WindowControlArea::Min, p.control_minimize),
+        Kind::Maximize => ("window-max", WindowControlArea::Max, p.control_maximize),
     };
+    // Grey circles while the window is in the background, like macOS; hovering shows the color.
+    let fill: Hsla = if active { color } else { p.border_strong };
+    let hover_fill = darker(color);
+    let group = SharedString::from(id);
 
     div()
         .id(SharedString::from(id))
+        // Each hit box blocks the mouse for everything beneath it. The focusable root view would
+        // otherwise call `prevent_default()` on these clicks, and GPUI then never hands the
+        // non-client click to Windows (see ADR-005). Each circle has its own hover group so it
+        // stays hoverable while blocking.
+        .group(group.clone())
+        .occlude()
         .flex_none()
-        .w(px(CONTROL_WIDTH))
-        .h_full()
+        .size(px(HIT_BOX))
         .flex()
         .items_center()
         .justify_center()
-        .text_color(p.text_2)
-        // Block the mouse for everything beneath. The focusable root view would otherwise call
-        // `prevent_default()` on this click, and GPUI then never hands the non-client click to
-        // Windows, so the button would do nothing (see ADR-005).
-        .occlude()
         .window_control_area(area)
-        .hover(move |s| s.bg(hover_bg).text_color(hover_fg))
-        .active(move |s| s.bg(press_bg).text_color(hover_fg))
-        .child(InheritedIcon(icon))
+        .child(
+            div()
+                .size(px(CIRCLE))
+                .rounded_full()
+                .bg(fill)
+                .group_hover(group, move |s| s.bg(hover_fill)),
+        )
 }
 
-/// An icon tinted with the surrounding text color, so a parent's hover style recolors it.
-#[derive(IntoElement)]
-struct InheritedIcon(Icon);
-
-impl RenderOnce for InheritedIcon {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        self.0.svg(CONTROL_ICON, window.text_style().color)
+/// The color a circle shows under the pointer: a little darker than at rest.
+fn darker(color: Hsla) -> Hsla {
+    Hsla {
+        l: (color.l - 0.07).max(0.0),
+        ..color
     }
 }

@@ -95,3 +95,29 @@
   times (hand-like) before clicking, or results look flaky. Also: PowerShell aliases (`Move`) shadow
   script functions, and `` inside a non-raw Python string is a carriage return.
 - **Still not verified:** the Windows 11 snap-layout popup when hovering Maximize; 125/150% scale.
+
+## Window controls restyled as plain colored circles (2026-11-27, user request)
+Replaced the Windows-style caption buttons with red/yellow/green circles (see the design spec),
+first with hover glyphs inside, then plain on request. Findings:
+- **A blocking hit box excludes everything below it from hover state**, including a parent used as
+  a `group_hover` group. So each circle owns its own group and hover is per circle.
+- Hover feedback without a glyph: the circle under the pointer darkens (`darker()`); an inactive
+  window shows grey circles that regain their color on hover.
+- `observe_window_activation` repaints the strip when the window gains or loses activation.
+
+## Testing the UI without the user's mouse
+- **Never inject real mouse or keyboard input** (`SetCursorPos`, `mouse_event`, `SendInput`) on the
+  user's machine. In this session a game took the foreground and blocked `SetCursorPos` while my
+  script's guard only checked the *intended* click point, so button events may have gone to
+  wherever the cursor really was. The user does not want their mouse used.
+- **`scripts/ui-smoke.ps1` is the replacement:** it posts messages to the app's own window handle
+  only, with the window parked off-screen: `WM_MOUSEMOVE` (client messages), `WM_NCHITTEST`
+  (answers read back), `WM_NCLBUTTONDOWN/UP` and `WM_NCLBUTTONDBLCLK` (what Windows sends for
+  non-client clicks), `WM_ACTIVATE`, and `PrintWindow` for pixel checks. 15 checks, all passing.
+  This path goes through GPUI's own non-client handling, so it would have caught the
+  `prevent_default` bug without any real click.
+- **Not provable this way (needs a real mouse):** dragging the window (it enters Windows' modal
+  move loop), the Windows 11 snap-layout popup, cursor shapes, other display scales, modifier keys
+  (GPUI reads Ctrl/Alt from the global key state). Other options for later: GPUI's `test-support`
+  (`TestAppContext`/`VisualTestContext`) for view logic and keymaps with no OS involved, and
+  `Window::dispatch_keystroke` in a dev-only hook.

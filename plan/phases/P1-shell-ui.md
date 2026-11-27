@@ -72,8 +72,11 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 ### 1.8 Custom title bar (ADR-005 — moved here from P8 task 8.2)
 - [x] Window created with `TitlebarOptions { appears_transparent: true, .. }`; the tab strip is the
       title bar (no native caption).
-- [x] `ui::window_controls`: Minimize, Maximize/Restore, Close at the strip's right end, 46px wide,
-      full strip height; Close hovers `danger`; icons follow `is_maximized()`.
+- [x] `ui::window_controls`: Minimize, Maximize/Restore, Close as colored circles (macOS/Linux
+      style, plain circles, see design spec) at the strip's right end; darken on hover; grey when
+      the window is inactive. _(Restyled from Windows-style buttons on 2026-11-27; verified with
+      `scripts/ui-smoke.ps1`: hit codes, hover darkening, grey when inactive, Minimize/Maximize/
+      Restore/Close and double-click maximize. Clicks were not tried with a real mouse.)_
 - [x] Hit testing per ADR-005: controls are siblings of the drag region and carry
       `WindowControlArea::{Min,Max,Close}`; empty strip is `Drag`; tabs and "+" `.occlude()`.
 - [x] Verified: empty strip → drag/double-click-maximize, tabs and "+" still click, Min/Max/Close

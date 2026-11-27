@@ -88,8 +88,14 @@ Rule of thumb: **serif speaks, sans works.** Never use the serif for URLs or con
 | Icon sizes | 14 (in-tab close), 16 (omnibox, menus), 18 (toolbar) |
 | Min window | 480 × 320 (unchanged) |
 
-When tabs move into the title bar (P8), the tab strip *is* the title bar: window controls sit at
-its right end (46 wide each, full strip height), and empty strip space drags the window.
+The tab strip *is* the title bar (ADR-005): empty strip space drags the window, and the window
+controls are **colored circles** (macOS/Linux style, not the Windows caption buttons):
+- Close `#FF5F57`, Minimize `#FEBC2E`, Maximize `#28C840` (same in both themes; `Palette::control_*`).
+- Plain 14px circles (no glyph inside) in 20px hit boxes, 2px apart, 12px padding at the group's
+  ends, vertically centered in the strip. The circle under the pointer darkens slightly.
+- Circles turn `border_strong` grey while the window is not active; hovering shows the color.
+- Default position: right end, order Minimize, Maximize, Close. `window_controls::SIDE` moves the
+  group to the left end (macOS order: Close, Minimize, Maximize).
 
 ## 5. Components
 

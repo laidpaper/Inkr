@@ -22,9 +22,6 @@ pub enum Icon {
     Search,
     Globe,
     Star,
-    Minus,
-    Square,
-    Copy,
 }
 
 impl IconNamed for Icon {
@@ -44,9 +41,6 @@ impl IconNamed for Icon {
             Icon::Search => "icons/search.svg",
             Icon::Globe => "icons/globe.svg",
             Icon::Star => "icons/star.svg",
-            Icon::Minus => "icons/minus.svg",
-            Icon::Square => "icons/square.svg",
-            Icon::Copy => "icons/copy.svg",
         }
         .into()
     }
@@ -92,9 +86,6 @@ impl AssetSource for Assets {
             "icons/search.svg" => icon!("search"),
             "icons/globe.svg" => icon!("globe"),
             "icons/star.svg" => icon!("star"),
-            "icons/minus.svg" => icon!("minus"),
-            "icons/square.svg" => icon!("square"),
-            "icons/copy.svg" => icon!("copy"),
             _ => None,
         })
     }
@@ -123,9 +114,6 @@ mod tests {
         Icon::Search,
         Icon::Globe,
         Icon::Star,
-        Icon::Minus,
-        Icon::Square,
-        Icon::Copy,
     ];
 
     #[test]
