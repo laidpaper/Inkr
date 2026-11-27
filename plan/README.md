@@ -28,6 +28,7 @@ A fast, lightweight desktop browser for Windows.
 | [backlog.md](backlog.md) | Feature ideas *after* the core phases |
 | [decisions/](decisions/) | Architecture Decision Records (ADRs) |
 | [notes/](notes/) | Findings from spikes and implementation (created as needed) |
+| [reviews/](reviews/) | Code reviews per phase — **open findings must be fixed before the next phase** |
 
 ## Status
 

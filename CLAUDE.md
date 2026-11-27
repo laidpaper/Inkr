@@ -6,6 +6,8 @@ Fast, lightweight Windows browser. **UI:** GPUI + gpui-component. **Engine:** We
 ## The plan is the source of truth
 - Start every task by reading `plan/README.md` → find the current phase in the Status table →
   open that file in `plan/phases/`.
+- **Before starting a phase, check `plan/reviews/`** for a review of the previous phase with
+  unticked findings. Fix those first (each review file explains how).
 - Work tasks top to bottom. After each task: `cargo build`, run the app if the task is visible,
   tick its checkbox `[x]` in the phase file, commit.
 - When all acceptance items pass, mark the phase ✅ in `plan/README.md`.
