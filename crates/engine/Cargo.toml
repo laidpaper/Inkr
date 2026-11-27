@@ -1,0 +1,13 @@
+[package]
+name = "vbrowser-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vbrowser-core.workspace = true
+webview2-com.workspace = true
+windows.workspace = true
+raw-window-handle.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures.workspace = true

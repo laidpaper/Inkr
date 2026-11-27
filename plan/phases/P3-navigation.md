@@ -1,0 +1,82 @@
+# P3 — Navigation & Interaction
+
+**Goal:** Everything you touch every minute works: shortcuts even when the page has focus,
+zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple windows.
+
+**Read first:** `01-architecture.md` → "Keyboard shortcuts when the page has focus", "Airspace".
+
+## Tasks
+
+### 3.1 Accelerator interception
+- [ ] Register `ICoreWebView2Controller::AcceleratorKeyPressed` per page.
+- [ ] On `KEY_DOWN` / `SYSTEM_KEY_DOWN`: read virtual key + modifiers (`GetKeyState(VK_CONTROL/VK_SHIFT/VK_MENU)`),
+      look up in `core::shortcuts` table. If matched: `put_Handled(true)`, emit
+      `EngineEvent::Shortcut(key)`. Ignore auto-repeat for tab open/close (check
+      `PhysicalKeyStatus.WasKeyDown`).
+- [ ] App maps `Shortcut(key)` → dispatches the same GPUI action as the keymap
+      (`window.dispatch_action(action.boxed_clone(), cx)`), so there is one code path.
+- [ ] Ctrl+L from a focused page: focus moves to GPUI window and omnibox, text selected.
+
+### 3.2 Navigation commands
+- [ ] Back / Forward / Reload / Hard reload (`Reload` vs navigate with cache bypass — if no direct
+      API, use `CallDevToolsProtocolMethod("Page.reload", {"ignoreCache":true})`), Stop.
+- [ ] Middle-click on Back/Forward → open in new tab (optional).
+- [ ] Mouse back/forward buttons (XButton1/2) on the page — WebView2 handles natively; verify.
+
+### 3.3 Zoom
+- [ ] Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel → `controller.put_ZoomFactor` in steps
+      [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0].
+- [ ] Listen to `ZoomFactorChanged` (Ctrl+wheel inside page) to keep state in sync.
+- [ ] Show zoom % badge in omnibox when ≠ 100% (click → reset).
+- [ ] Per-site zoom persistence → P5 (leave a TODO).
+
+### 3.4 Find in page
+- [ ] Find bar in GPUI **above the content area** (shrinks content; no overlay):
+      input, match count "3/17", prev/next, close.
+- [ ] Prefer the native WebView2 Find API (`ICoreWebView2Find`/`ICoreWebView2_28`) if present in
+      the pinned bindings + installed runtime; else fallback: inject JS using `window.find()`
+      and a small highlighter script. Record which one in notes.
+- [ ] Enter = next, Shift+Enter = prev, Escape = close and return focus to page.
+
+### 3.5 DevTools, print, view source
+- [ ] F12 / Ctrl+Shift+I → `OpenDevToolsWindow()`.
+- [ ] Ctrl+P → `ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)` (ICoreWebView2_16).
+- [ ] Ctrl+U → open new tab with `view-source:` + url (verify WebView2 allows it).
+
+### 3.6 Fullscreen
+- [ ] F11: GPUI window fullscreen toggle (`window.toggle_fullscreen()`), hide tab strip/toolbar;
+      content area fills window. Escape / F11 exits.
+- [ ] Page-requested fullscreen (`FullscreenChanged(true)`, e.g. YouTube) → same mode, restore on exit.
+
+### 3.7 Tab strip polish
+- [ ] Drag to reorder (if not done in P1).
+- [ ] Right-click tab context menu (popup window per ADR-004): Reload, Duplicate, Pin, Mute,
+      Close, Close others, Close to the right, Reopen closed tab.
+- [ ] Pinned tabs: icon-only, left-most, not closable by Ctrl+W? (Chrome closes them; follow Chrome.)
+- [ ] Audio indicator: `IsDocumentPlayingAudio` + `IsDocumentPlayingAudioChanged`
+      (ICoreWebView2_8); mute via `put_IsMuted`.
+
+### 3.8 Context menu on page
+- [ ] Keep WebView2 default context menu for M1. Hook `ContextMenuRequested` (ICoreWebView2_11)
+      only to add "Open link in new tab" behavior that routes to our tab system (default
+      action otherwise opens a new *window*).
+
+### 3.9 Multiple windows
+- [ ] Ctrl+N opens another `BrowserWindow` (own `EngineHost` parented to its HWND, same profile
+      dir → same environment params; WebView2 shares the browser process automatically when
+      user data folder + options match).
+- [ ] Closing last window quits the app.
+
+## Acceptance
+- [ ] With the cursor in a page text field: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+Tab, F5, Alt+Left all
+      work; normal typing/copy/paste in the page is unaffected (Ctrl+C/V/A/Z not intercepted).
+- [ ] Zoom keys + Ctrl+wheel stay in sync with the badge.
+- [ ] Find in page highlights and steps through matches on a long article.
+- [ ] YouTube fullscreen enters and exits cleanly; F11 works.
+- [ ] Two windows, tabs in each, no cross-talk of events.
+
+## Pitfalls
+- Never intercept clipboard/editing shortcuts (Ctrl+C/X/V/A/Z/Y) — pages rely on them.
+- `AcceleratorKeyPressed` fires for key-up too; only act on key-down.
+- Context menu items that open new windows will bypass `NewWindowRequested` routing if you
+  don't handle them — test "Open link in new window" behavior.

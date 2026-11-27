@@ -1,0 +1,20 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "vbrowser"
+path = "src/main.rs"
+
+[dependencies]
+vbrowser-core.workspace = true
+vbrowser-engine.workspace = true
+gpui.workspace = true
+gpui-component.workspace = true
+raw-window-handle.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+futures.workspace = true
+dirs.workspace = true

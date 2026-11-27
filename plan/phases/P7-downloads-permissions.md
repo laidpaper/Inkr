@@ -1,0 +1,47 @@
+# P7 — Downloads, Permissions, Dialogs
+
+**Goal:** Replace WebView2's default UIs for downloads and permission prompts with our own,
+consistent GPUI UI.
+
+## Tasks
+
+### 7.1 Downloads
+- [ ] Handle `DownloadStarting` (ICoreWebView2_4). Decide path: default Downloads folder
+      (`dirs::download_dir()`), dedupe names (`file (1).pdf`); setting "ask where to save".
+- [ ] `put_Handled(true)` to hide the default download flyout; keep the
+      `ICoreWebView2DownloadOperation` and subscribe to `BytesReceivedChanged`,
+      `StateChanged`, `EstimatedEndTimeChanged`.
+- [ ] Emit `EngineEvent::Download*` events; `core::downloads::DownloadItem` model.
+- [ ] Downloads bar/panel **outside** the content area (bottom bar that shrinks content, or a
+      popup window from a toolbar button). Progress, pause/resume/cancel, open, show in folder.
+- [ ] Downloads page (Ctrl+J) listing history (persist in SQLite `downloads` table — add migration).
+- [ ] Tab with active download is never discarded (P4 policy hook).
+
+### 7.2 Permissions
+- [ ] Handle `PermissionRequested`: kinds (camera, mic, geolocation, notifications, clipboard
+      read, multiple downloads, etc.). Take a deferral; show a GPUI **permission bar above the
+      content area**: "example.com wants to use your camera — Allow / Block", remember choice.
+- [ ] Persist per-origin decisions (`site_permissions` table). Apply saved decisions
+      immediately without UI.
+- [ ] Site info popup (click lock icon in omnibox): connection secure?, permissions toggles,
+      clear site data.
+
+### 7.3 Security indicators
+- [ ] Lock icon from scheme + `ServerCertificateErrorDetected` (ICoreWebView2_14). On cert error,
+      show our interstitial-like GPUI page with "Go back" (default) and "Proceed (unsafe)".
+
+### 7.4 Auth & dialogs
+- [ ] `BasicAuthenticationRequested` → GPUI popup asking username/password (we only *pass
+      through* what the user types into the site's auth prompt; never store unless a password
+      manager feature is added later).
+- [ ] JS `alert/confirm/prompt`: keep WebView2 defaults (they're modal to the page and fine).
+- [ ] File pickers: WebView2 default (native dialog) — verify it parents correctly.
+
+### 7.5 Notifications
+- [ ] Web notifications: keep WebView2 default (Windows toast) if permission allowed; verify.
+
+## Acceptance
+- [ ] Download a large file: progress in our UI, pause/resume works, "Show in folder" works,
+      default flyout never appears.
+- [ ] Camera permission prompt appears in our bar; choice persists across restarts.
+- [ ] Expired-cert test site (badssl.com) shows our warning page.

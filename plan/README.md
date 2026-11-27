@@ -1,0 +1,54 @@
+# V-Browser — Implementation Plan
+
+A fast, lightweight desktop browser for Windows.
+**UI:** GPUI (Zed's GPU UI framework) · **Engine:** Microsoft WebView2 (via `webview2-com`) · **Language:** Rust
+
+> This folder is the single source of truth for *what* to build and *in what order*.
+> Implementers (human or AI) work **one phase at a time**, tick checkboxes as they go,
+> and record anything surprising in `notes/` or a new ADR in `decisions/`.
+
+## How to use this plan
+
+1. Read `00-vision.md` (what & why) and `01-architecture.md` (how) once.
+2. Check the **Status** table below to find the current phase.
+3. Open that phase file in `phases/`, work through tasks **top to bottom**.
+4. After each task: build, run, tick the checkbox `[x]`, commit.
+5. When every acceptance criterion of a phase passes, mark the phase ✅ here.
+6. If reality disagrees with the plan (API missing, crate changed), **don't silently
+   improvise**: write what you found in `notes/` and update the plan/ADR.
+
+## Documents
+
+| File | Purpose |
+|---|---|
+| [00-vision.md](00-vision.md) | Goals, non-goals, performance budgets |
+| [01-architecture.md](01-architecture.md) | Crate layout, threading, data flow, key mechanisms |
+| [02-tech-stack.md](02-tech-stack.md) | Dependencies, versions, build profiles |
+| [03-conventions.md](03-conventions.md) | Code style, errors, logging, unsafe/COM rules, testing, git |
+| [backlog.md](backlog.md) | Feature ideas *after* the core phases |
+| [decisions/](decisions/) | Architecture Decision Records (ADRs) |
+| [notes/](notes/) | Findings from spikes and implementation (created as needed) |
+
+## Status
+
+| Phase | File | Status |
+|---|---|---|
+| P0 — Bootstrap & spike | [phases/P0-bootstrap-spike.md](phases/P0-bootstrap-spike.md) | 🟨 In progress (manual checks left) |
+| P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | ⬜ Not started |
+| P2 — Multi-tab engine | [phases/P2-multi-tab-engine.md](phases/P2-multi-tab-engine.md) | ⬜ Not started |
+| P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | ⬜ Not started |
+| P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | ⬜ Not started |
+| P5 — History, bookmarks, sessions | [phases/P5-data.md](phases/P5-data.md) | ⬜ Not started |
+| P6 — Privacy, ad-block, profiles | [phases/P6-privacy.md](phases/P6-privacy.md) | ⬜ Not started |
+| P7 — Downloads, permissions, dialogs | [phases/P7-downloads-permissions.md](phases/P7-downloads-permissions.md) | ⬜ Not started |
+| P8 — Settings, polish, packaging | [phases/P8-polish-packaging.md](phases/P8-polish-packaging.md) | ⬜ Not started |
+| P9 — Blitz reader mode (optional) | [phases/P9-blitz-reader.md](phases/P9-blitz-reader.md) | ⬜ Not started |
+
+Legend: ⬜ not started · 🟨 in progress · ✅ done · ⏸ blocked (see notes)
+
+## Milestones
+
+- **M1 "It browses"** = P0–P3: tabs, address bar, navigation, shortcuts. Usable daily-ish.
+- **M2 "It's fast"** = P4: measured to hit the budgets in `00-vision.md`.
+- **M3 "It remembers"** = P5: history, bookmarks, session restore.
+- **M4 "Daily driver"** = P6–P8: ad-block, downloads, settings, installer.

@@ -1,0 +1,66 @@
+# P6 — Privacy, Ad-Blocking, Profiles
+
+**Goal:** Built-in ad/tracker blocking with near-zero overhead, multiple profiles, private
+windows, clear browsing data.
+
+## Tasks
+
+### 6.1 Ad-block engine
+- [ ] Module `engine::blocker` (or crate `crates/blocker`) wrapping Brave's `adblock` crate.
+- [ ] Filter lists: EasyList + EasyPrivacy (+ optional uBlock filters). **Download at runtime**
+      on first run and weekly (avoid bundling GPL/CC-BY-SA lists in the binary). Store in
+      `%LOCALAPPDATA%\VBrowser\filters\`.
+- [ ] Compile lists on a background thread; cache the serialized engine
+      (`Engine::serialize`) to disk so later startups load in milliseconds.
+- [ ] Until lists are ready, don't block requests (fail-open), log it.
+
+### 6.2 Network blocking
+- [ ] `AddWebResourceRequestedFilter("*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)` per page
+      (or `AddWebResourceRequestedFilterWithRequestSourceKinds` on newer runtimes to include
+      iframes/workers).
+- [ ] In `WebResourceRequested`: build `adblock::request::Request` from url, source url
+      (current page url), resource type (map `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_*`); if
+      `matched` and not exception → `put_Response(env.CreateWebResourceResponse(None, 403, "Blocked", ""))`.
+- [ ] Count blocked requests per tab → `EngineEvent::BlockedCountChanged(u32)`; show a shield
+      badge in the omnibox.
+- [ ] **Measure** page-load overhead on a heavy site with and without the filter (WebResourceRequested
+      has a cost). Must be < 5% slower or find optimizations (e.g. skip first-party
+      document requests early).
+
+### 6.3 Cosmetic filtering
+- [ ] On `NavigationStarting`/`DOMContentLoaded`, get cosmetic resources for the URL
+      (`url_cosmetic_resources`) and inject CSS hiding rules + scriptlets via
+      `AddScriptToExecuteOnDocumentCreated` / `ExecuteScript`.
+- [ ] Generic hide rules: inject a small script that collects class/id names and asks Rust via
+      `postMessage` → `hidden_class_id_selectors` → returns CSS. (Can be a follow-up.)
+
+### 6.4 Per-site controls
+- [ ] Shield popup (ADR-004 popup window): blocked count, toggle "Block on this site"
+      (persist in `site_settings.adblock_enabled`), reload on change.
+
+### 6.5 Profiles
+- [ ] A profile = its own user data folder + its own SQLite DB + settings.
+- [ ] `EngineHost` per profile (windows of the same profile share it).
+- [ ] Profile picker in menu; window title/tab strip shows profile color.
+
+### 6.6 Private windows
+- [ ] Ctrl+Shift+N → window with controllers created with
+      `ICoreWebView2ControllerOptions::put_IsInPrivateModeEnabled(true)`
+      (`CreateCoreWebView2ControllerWithOptions`, ICoreWebView2Environment10).
+- [ ] No history/session writes from private windows. Distinct dark chrome color.
+
+### 6.7 Clear browsing data
+- [ ] Dialog: time range + kinds (history, cookies & site data, cache, downloads list).
+- [ ] Engine side: `ICoreWebView2Profile2::ClearBrowsingDataInTimeRange` with the matching
+      `COREWEBVIEW2_BROWSING_DATA_KINDS`. Our side: delete from SQLite.
+
+### 6.8 Privacy defaults
+- [ ] Our app sends no telemetry. Document it.
+- [ ] Consider disabling SmartScreen? **No** — keep it on (safety); make it a setting only.
+- [ ] Tracking-param stripping on navigation (`utm_*`, `fbclid`, `gclid`) — optional setting.
+
+## Acceptance
+- [ ] Ad-heavy news site loads with ads blocked; shield shows count; toggling off shows ads.
+- [ ] Second launch loads filter engine from cache (< 50 ms, logged).
+- [ ] Two profiles have separate logins (sign in to a site in one, not logged in in the other).
+- [ ] Private window leaves no history entries and no cookies after closing.
