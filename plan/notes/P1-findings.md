@@ -40,9 +40,12 @@
   the 72px minimum.
 
 ## Not verified / known gaps
-- **Keyboard shortcuts through a real keyboard** (Ctrl+L/T/W/Tab…). Posted messages can't set
-  modifier state, so only the table (unique, lowercase) and that every binding constructs are
-  unit-tested.
+- ~~Keyboard shortcuts through a real keyboard~~ — **user confirmed they work** (2026-11-27).
+  An earlier attempt reported them not working; not reproduced. Most likely cause: the test
+  instructions said to click the page first, and while the WebView2 child window has Win32 focus
+  GPUI never sees keys (page-focused shortcuts are P3, task 3.1). Worth remembering when P3 starts:
+  a user will hit exactly this. (Posted window messages can't set modifier state, so my own
+  automated checks could only cover the table and that every binding constructs.)
 - Live switching when the Windows light/dark setting changes (`observe_window_appearance` is wired).
 - Display scale 125/150% (only 100% seen).
 - Tab strip: with many tabs the active tab is not scrolled into view (added to P3 task 3.7); the

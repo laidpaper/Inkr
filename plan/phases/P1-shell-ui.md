@@ -74,7 +74,7 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
       URL in omnibox, reload button toggles to stop while loading.
 - [x] Type `gpui framework` → DuckDuckGo search results.
 - [x] Back/Forward buttons enable/disable correctly and work.
-- [ ] Ctrl+L focuses omnibox **when GPUI has focus** _(needs a real keyboard test)_ (page-focused shortcuts are P3).
+- [x] Ctrl+L focuses omnibox **when GPUI has focus** _(user confirmed with a real keyboard, 2026-11-27)_ (page-focused shortcuts are P3).
 - [ ] Light/dark follows Windows setting. _(Both themes verified via `VBROWSER_THEME`; live switch of the Windows setting not yet tried.)_
 - [x] `cargo test -p core` passes.
 
