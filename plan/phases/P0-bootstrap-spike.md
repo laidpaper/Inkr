@@ -73,7 +73,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 ### 0.9 Airspace spike (popup window)
 - [x] Add a temporary button in the top bar that opens a small GPUI window with
       `WindowKind::PopUp` (no titlebar) positioned so it overlaps the page area.
-- [ ] Verify: it appears **above** the WebView, takes focus/clicks, closes on Escape / click
+- [x] Verify: it appears **above** the WebView, takes focus/clicks, closes on Escape / click
       outside. Record result in notes — this decides ADR-004's primary strategy.
 
 ### 0.10 Write findings
@@ -85,7 +85,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 - [x] Top bar displays "Example Domain" (title from WebView2 event).
 - [ ] Resizing / maximizing keeps the page exactly aligned (no gaps, no overflow onto top bar).
 - [x] `cargo build --release` produces `vbrowser.exe`; note its size in findings.
-- [ ] Popup-over-webview result recorded.
+- [x] Popup-over-webview result recorded.
 
 ## Pitfalls
 - Debug builds of GPUI are slow — the `[profile.dev.package."*"] opt-level = 2` setting matters.

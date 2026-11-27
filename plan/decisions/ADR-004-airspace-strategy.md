@@ -1,6 +1,6 @@
 # ADR-004: Handling UI that overlaps the web page ("airspace")
 
-- **Status:** Proposed — confirm primary strategy with the P0 spike (task 0.9)
+- **Status:** Accepted (2026-11-27) — P0 spike confirmed popup windows (strategy 2) work
 
 ## Context
 Each tab's page is a WebView2 child HWND. GPUI cannot draw on top of it inside its rectangle.
@@ -15,6 +15,14 @@ Omnibox suggestions, menus, context menus and popovers naturally overlap the pag
    → draw snapshot in GPUI → draw popup normally → restore on close.
 4. **Future:** WebView2 visual hosting (`ICoreWebView2CompositionController` + DirectComposition)
    to composite GPUI above the page. Only if 2 and 3 prove insufficient.
+
+## P0 spike result
+A borderless `WindowKind::PopUp` window opened from the top bar appears as its own window over the
+WebView2 area, closes on Escape and on click outside (deactivation), as the user verified by
+running the app. Caveats found (see `plan/notes/P0-findings.md`): position popups from the real
+HWND screen rect — not `window.bounds()`, which returns the restored rect when maximized — and pass
+the main window's `display_id`, because GPUI falls back to a large default size when it can't
+validate the requested bounds against a display. Strategy 3 (snapshot fallback) is not needed yet.
 
 ## Consequences
 - Popup windows need focus handling (closing on deactivate) and correct DPI positioning.

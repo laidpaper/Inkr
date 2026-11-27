@@ -86,3 +86,7 @@ the expected content, but the size looked wrong.
 - Still unanswered: does the popup sit above the page, take clicks/keys, and close on Esc /
   click-outside? (Opening it via the fallback size covered the screen, which at least shows it
   draws above everything.)
+
+## Popup spike — user result (2026-11-27)
+Popup was **not** full screen (the earlier screenshot was a crop). **Esc closes it and
+click-outside closes it** — confirmed by the user. ADR-004 set to Accepted (popup windows).
