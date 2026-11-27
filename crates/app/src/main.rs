@@ -10,13 +10,34 @@ use gpui::{
 
 use browser_window::BrowserWindow;
 
-fn main() {
+/// Debug builds log to the console; release builds (no console) log to a daily rolling file in
+/// `%LOCALAPPDATA%\VBrowser\logs`. The returned guard must live for the whole of `main`.
+fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
+    // The binary crate is named `vbrowser`, so that is the log target prefix for app code.
+    let filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "info,vbrowser_engine=debug,vbrowser=debug".into())
+    };
+
+    if cfg!(debug_assertions) {
+        tracing_subscriber::fmt().with_env_filter(filter()).init();
+        return None;
+    }
+
+    let dir = dirs::data_local_dir()?.join("VBrowser").join("logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    let (writer, guard) =
+        tracing_appender::non_blocking(tracing_appender::rolling::daily(dir, "vbrowser.log"));
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,vbrowser_engine=debug,app=debug".into()),
-        )
+        .with_env_filter(filter())
+        .with_writer(writer)
+        .with_ansi(false)
         .init();
+    Some(guard)
+}
+
+fn main() {
+    let _log_guard = init_logging();
     tracing::info!("V-Browser starting");
 
     Application::new().run(|cx: &mut App| {

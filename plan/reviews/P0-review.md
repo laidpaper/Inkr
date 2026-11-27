@@ -30,13 +30,13 @@
 | P0R7 | Plan still shows the wrong HWND call | P0 task 0.4 and `plan/01-architecture.md` still say `window.window_handle()`, which doesn't compile in gpui 0.2.2 (GPUI's `Window` has its own inherent method of that name returning `AnyWindowHandle`). The code correctly calls the trait method. | Low | Update both docs to `raw_window_handle::HasWindowHandle::window_handle(window)` with a one-line note on why. |
 
 ## Checklist
-- [ ] P0R1 — `EngineEvent` moved to `core`, architecture doc updated
+- [x] P0R1 — `EngineEvent` moved to `core`, architecture doc updated
 - [ ] P0R2 — user confirmed manual checks; findings + ADR-004 + README updated
-- [ ] P0R3 — log filter fixed
-- [ ] P0R4 — controller cleanup on error paths (or moved to P2)
-- [ ] P0R5 — startup failure shown in UI
-- [ ] P0R6 — release file logging (or moved to P4)
-- [ ] P0R7 — docs updated
+- [x] P0R3 — log filter fixed
+- [x] P0R4 — controller cleanup on error paths (`Page` is now a drop guard; fixed in P0, not deferred)
+- [x] P0R5 — startup failure shown in UI
+- [x] P0R6 — release file logging (done in P0, not deferred; `tracing-appender`, daily file)
+- [x] P0R7 — docs updated
 
 ## Checked and fine (no action)
 - No `RefCell` borrow is held across a WebView2 call (`set_bounds`, environment and controller

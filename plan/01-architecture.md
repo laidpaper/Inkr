@@ -34,7 +34,7 @@ v-browser/
 │  ├─ core/                   # Pure Rust domain model. NO gpui, NO windows deps.
 │  │  └─ src/ lib.rs, tab.rs, state.rs, url_input.rs, events.rs
 │  ├─ engine/                 # Web engine abstraction + WebView2 backend (all unsafe/COM lives here)
-│  │  └─ src/ lib.rs (traits, EngineEvent), webview2/{mod.rs, host.rs, page.rs, handlers.rs, util.rs}
+│  │  └─ src/ lib.rs (traits; re-exports core::EngineEvent), webview2/{mod.rs, host.rs, page.rs, handlers.rs, util.rs}
 │  ├─ storage/                # SQLite: history, bookmarks, sessions, settings (from P5)
 │  ├─ ui/                     # Reusable GPUI components: tab strip, toolbar, omnibox, theme
 │  └─ app/                    # Binary `vbrowser`: wires everything, BrowserWindow, actions, keymap
@@ -84,8 +84,12 @@ becomes active next), `activate`, `move_tab`, `next/prev`, `apply(EngineEvent)`.
 Keep it small; it exists so the app never touches COM and so a second backend (Blitz
 reader, other OS) is possible later.
 
+`EngineEvent` is **defined in `core`** (`core/src/events.rs`) and re-exported by `engine`:
+`BrowserState::apply(EngineEvent)` lives in `core`, and `engine` already depends on `core`, so
+defining it in `engine` would make a cycle.
+
 ```rust
-pub enum EngineEvent {                 // sent from engine → app, always tagged with TabId
+pub enum EngineEvent {                 // core::EngineEvent; engine → app, always tagged with TabId
     UrlChanged(String),
     TitleChanged(String),
     LoadingChanged { loading: bool, success: Option<bool>, http_status: Option<i32> },
@@ -96,6 +100,7 @@ pub enum EngineEvent {                 // sent from engine → app, always tagge
     Shortcut(ShortcutKey),             // accelerator intercepted while page had focus
     FullscreenChanged(bool),
     ProcessFailed { kind: String },
+    Failed(String),                    // engine could not start (e.g. WebView2 runtime missing)
     // later: DownloadStarting, PermissionRequested, ...
 }
 
@@ -113,7 +118,9 @@ pub trait PageView {                   // one per live tab
 }
 ```
 
-`EngineHost::new(profile_dir, parent: RawWindowHandle, sender)` creates the shared
+`EngineHost::new(profile_dir, parent: RawWindowHandle, sender)` (get the handle with
+`raw_window_handle::HasWindowHandle::window_handle(window)` — the trait method, because GPUI's
+`Window` has an inherent `window_handle()` returning its own `AnyWindowHandle`) creates the shared
 `ICoreWebView2Environment` (async) and `EngineHost::create_page(tab_id, url) -> PageHandle`
 creates controllers (async). Until the async creation completes, the `PageHandle` queues
 commands (navigate, bounds, visibility) and replays them once ready.

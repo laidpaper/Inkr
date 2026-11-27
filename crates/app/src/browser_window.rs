@@ -5,8 +5,8 @@ use gpui::{
 };
 use gpui_component::ActiveTheme as _;
 use raw_window_handle::HasWindowHandle;
-use vbrowser_core::RectI32;
-use vbrowser_engine::{EngineEvent, EngineHost};
+use vbrowser_core::{EngineEvent, RectI32};
+use vbrowser_engine::EngineHost;
 
 use crate::popup::Popup;
 
@@ -15,10 +15,13 @@ const TOP_BAR_HEIGHT: f32 = 40.0;
 pub struct BrowserWindow {
     title: SharedString,
     engine: Option<EngineHost>,
+    /// Set when the engine could not start; shown in place of the page.
+    error: Option<SharedString>,
 }
 
 impl BrowserWindow {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut error = None;
         let engine = match create_engine(window) {
             Ok((engine, rx)) => {
                 cx.spawn(async move |this, cx| {
@@ -40,6 +43,7 @@ impl BrowserWindow {
             }
             Err(e) => {
                 tracing::error!(error = %e, "engine startup failed");
+                error = Some(format!("{e:#}").into());
                 None
             }
         };
@@ -47,6 +51,7 @@ impl BrowserWindow {
         Self {
             title: "Loading…".into(),
             engine,
+            error,
         }
     }
 
@@ -75,6 +80,10 @@ impl BrowserWindow {
         match event {
             EngineEvent::TitleChanged(title) => self.title = title.into(),
             EngineEvent::LoadingChanged { .. } => {}
+            EngineEvent::Failed(message) => {
+                self.title = "V-Browser".into();
+                self.error = Some(message.into());
+            }
         }
     }
 }
@@ -136,9 +145,22 @@ impl Render for BrowserWindow {
                     .child(self.title.clone())
                     .child(popup_button),
             )
-            .child(
+            .child(match self.error.clone() {
+                // No page exists, so GPUI may draw in the content area (no airspace issue).
+                Some(message) => div()
+                    .flex_1()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .p_6()
+                    .child(div().text_lg().child("The web view could not start"))
+                    .child(div().text_color(theme.muted_foreground).child(message))
+                    .into_any_element(),
                 // Content area: GPUI draws nothing here; the WebView2 child HWND covers it.
-                canvas(
+                None => canvas(
                     move |bounds, window, _cx| {
                         if let Some(engine) = engine {
                             let scale = window.scale_factor();
@@ -154,7 +176,8 @@ impl Render for BrowserWindow {
                     |_, _, _, _| {},
                 )
                 .flex_1()
-                .w_full(),
-            )
+                .w_full()
+                .into_any_element(),
+            })
     }
 }

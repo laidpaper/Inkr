@@ -35,7 +35,8 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 
 ### 0.4 Get the HWND
 - [x] In `BrowserWindow::new`, obtain `raw_window_handle::HasWindowHandle` from `window`
-      (`window.window_handle()`), match `RawWindowHandle::Win32(h)` → `HWND(h.hwnd.get() as _)`.
+      (`raw_window_handle::HasWindowHandle::window_handle(window)` — call the trait method
+      explicitly; GPUI's `Window` has an inherent `window_handle()` returning `AnyWindowHandle`), match `RawWindowHandle::Win32(h)` → `HWND(h.hwnd.get() as _)`.
       (gpui-component's webview docs use exactly this path.)
 - [x] Log the HWND. If GPUI's `Window` does not implement `HasWindowHandle` in the pinned
       version, find the equivalent (search gpui source for `HasWindowHandle`) and note it.

@@ -38,11 +38,30 @@ struct Shared {
     bounds: Option<RectI32>,
 }
 
+/// A live page. Doubles as a cleanup guard: it is built up step by step in
+/// `on_controller_ready`, and dropping it (on an early `?` return, when replaced, or when
+/// `Shared` drops) removes the handlers registered so far and closes the controller.
 struct Page {
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
-    title_token: i64,
-    nav_token: i64,
+    title_token: Option<i64>,
+    nav_token: Option<i64>,
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        // SAFETY: both interfaces are valid (we hold references) and this runs on the thread
+        // that created them; failures here only mean the page is already gone.
+        unsafe {
+            if let Some(token) = self.title_token {
+                let _ = self.webview.remove_DocumentTitleChanged(token);
+            }
+            if let Some(token) = self.nav_token {
+                let _ = self.webview.remove_NavigationCompleted(token);
+            }
+            let _ = self.controller.Close();
+        }
+    }
 }
 
 impl EngineHost {
@@ -85,17 +104,14 @@ impl EngineHost {
     }
 }
 
-impl Drop for Shared {
-    fn drop(&mut self) {
-        if let Some(page) = self.page.take() {
-            // SAFETY: both interfaces are valid (we hold references) and this runs on the
-            // thread that created them; failures here only mean the page is already gone.
-            unsafe {
-                let _ = page.webview.remove_DocumentTitleChanged(page.title_token);
-                let _ = page.webview.remove_NavigationCompleted(page.nav_token);
-                let _ = page.controller.Close();
-            }
-        }
+/// Logs a startup failure and tells the app so it can show it instead of an empty window.
+fn report_failure(weak: &Weak<RefCell<Shared>>, message: String) {
+    tracing::error!(%message, "engine startup failed");
+    if let Some(shared) = weak.upgrade() {
+        let _ = shared
+            .borrow()
+            .sender
+            .unbounded_send(EngineEvent::Failed(message));
     }
 }
 
@@ -125,11 +141,11 @@ fn create_environment(
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
         move |error_code, environment| {
             if let Err(e) = error_code {
-                tracing::error!(error = %e, "environment creation failed");
+                report_failure(&weak, format!("Could not start WebView2: {e}"));
                 return Ok(());
             }
             let Some(environment) = environment else {
-                tracing::error!("environment creation returned no environment");
+                report_failure(&weak, "WebView2 returned no environment".into());
                 return Ok(());
             };
             let Some(shared) = weak.upgrade() else {
@@ -160,18 +176,19 @@ fn create_environment(
 }
 
 fn create_controller(env: &ICoreWebView2Environment, parent: HWND, weak: Weak<RefCell<Shared>>) {
+    let failure_weak = weak.clone();
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
         move |error_code, controller| {
             if let Err(e) = error_code {
-                tracing::error!(error = %e, "controller creation failed");
+                report_failure(&weak, format!("Could not create the web view: {e}"));
                 return Ok(());
             }
             let Some(controller) = controller else {
-                tracing::error!("controller creation returned no controller");
+                report_failure(&weak, "WebView2 returned no controller".into());
                 return Ok(());
             };
             if let Err(e) = on_controller_ready(controller, &weak) {
-                tracing::error!(error = %e, "page setup failed");
+                report_failure(&weak, format!("Could not set up the web view: {e}"));
             }
             Ok(())
         },
@@ -179,7 +196,7 @@ fn create_controller(env: &ICoreWebView2Environment, parent: HWND, weak: Weak<Re
 
     // SAFETY: `parent` is the GPUI window's HWND, valid for the life of the window.
     if let Err(e) = unsafe { env.CreateCoreWebView2Controller(parent, &handler) } {
-        tracing::error!(error = %e, "CreateCoreWebView2Controller failed");
+        report_failure(&failure_weak, format!("Could not create the web view: {e}"));
     }
 }
 
@@ -188,6 +205,9 @@ fn on_controller_ready(
     weak: &Weak<RefCell<Shared>>,
 ) -> windows::core::Result<()> {
     let Some(shared) = weak.upgrade() else {
+        // The engine was dropped while the controller was being created; don't leak the page.
+        // SAFETY: `controller` is a live interface on its creating thread.
+        let _ = unsafe { controller.Close() };
         return Ok(());
     };
     let (sender, bounds) = {
@@ -196,11 +216,24 @@ fn on_controller_ready(
     };
 
     // SAFETY: all calls are on live interfaces, on the thread that created them.
-    let webview = unsafe { controller.CoreWebView2()? };
+    let webview = match unsafe { controller.CoreWebView2() } {
+        Ok(webview) => webview,
+        Err(e) => {
+            let _ = unsafe { controller.Close() };
+            return Err(e);
+        }
+    };
+    // From here on `page` cleans up after itself on any early return.
+    let mut page = Page {
+        controller,
+        webview,
+        title_token: None,
+        nav_token: None,
+    };
     if let Some(bounds) = bounds {
-        apply_bounds(&controller, bounds);
+        apply_bounds(&page.controller, bounds);
     }
-    unsafe { controller.SetIsVisible(true)? };
+    unsafe { page.controller.SetIsVisible(true)? };
 
     let title_sender = sender.clone();
     let title_handler = DocumentTitleChangedEventHandler::create(Box::new(move |webview, _| {
@@ -215,9 +248,13 @@ fn on_controller_ready(
         let _ = title_sender.unbounded_send(EngineEvent::TitleChanged(title));
         Ok(())
     }));
-    let mut title_token = 0i64;
-    // SAFETY: handler is ref-counted by COM; token is removed in `Shared::drop`.
-    unsafe { webview.add_DocumentTitleChanged(&title_handler, &mut title_token)? };
+    let mut token = 0i64;
+    // SAFETY: handler is ref-counted by COM; the token is removed in `Page::drop`.
+    unsafe {
+        page.webview
+            .add_DocumentTitleChanged(&title_handler, &mut token)?
+    };
+    page.title_token = Some(token);
 
     let nav_handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
         let success = match args {
@@ -236,20 +273,19 @@ fn on_controller_ready(
         });
         Ok(())
     }));
-    let mut nav_token = 0i64;
+    let mut token = 0i64;
     // SAFETY: as above.
-    unsafe { webview.add_NavigationCompleted(&nav_handler, &mut nav_token)? };
+    unsafe {
+        page.webview
+            .add_NavigationCompleted(&nav_handler, &mut token)?
+    };
+    page.nav_token = Some(token);
 
     let url: HSTRING = hstring(START_URL);
     // SAFETY: `url` outlives the call.
-    unsafe { webview.Navigate(&url)? };
+    unsafe { page.webview.Navigate(&url)? };
 
-    shared.borrow_mut().page = Some(Page {
-        controller,
-        webview,
-        title_token,
-        nav_token,
-    });
+    shared.borrow_mut().page = Some(page);
     tracing::info!("page created, navigating to {START_URL}");
     Ok(())
 }

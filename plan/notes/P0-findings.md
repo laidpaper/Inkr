@@ -55,3 +55,13 @@
 
 ## Release build
 `cargo build --release` (fat LTO, strip, panic=abort): **6,318,080 bytes (~6.0 MiB)** `target/release/vbrowser.exe`, 7m29s cold build.
+
+## Review fixes (P0R1, R3–R7)
+- Startup failures now reach the UI (`EngineEvent::Failed`). Seen for real once: relaunching right
+  after a force-killed run gave `0x800700AA` "resource in use" from `CreateCoreWebView2Controller`
+  because the previous run's `msedgewebview2.exe` browser process (same user-data dir) was still
+  shutting down (~10 s). Normal window close releases it; a hard kill doesn't. Worth remembering
+  for P2: close controllers explicitly on shutdown, and the P8 "runtime/profile in use" message
+  should say what to do.
+- Not exercised at runtime: the `create_engine` failure branch and release-build file logging
+  (compile-checked only).
