@@ -37,6 +37,13 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 }
 
 fn main() {
+    // GPUI renders into a DirectComposition visual by default, which paints over child HWNDs, so
+    // the WebView2 page would be invisible. Turn it off before `Application::new()` reads the
+    // variable (see plan/notes/P0-findings.md). Done first thing, while still single-threaded.
+    if std::env::var_os("GPUI_DISABLE_DIRECT_COMPOSITION").is_none() {
+        std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1");
+    }
+
     let _log_guard = init_logging();
     tracing::info!("V-Browser starting");
 

@@ -31,7 +31,7 @@
 
 ## Checklist
 - [x] P0R1 — `EngineEvent` moved to `core`, architecture doc updated
-- [ ] P0R2 — popup part done (Esc + click-outside confirmed, ADR-004 Accepted, findings updated); still waiting on user: (a) page visible under top bar, (b) aligned after resize/maximize; then mark P0 ✅ in README
+- [ ] P0R2 — popup part done (Esc + click-outside confirmed, ADR-004 Accepted, findings updated); (a) page visible — it was NOT (DirectComposition hid it); fixed + verified by window capture, see findings; still waiting on user: (b) aligned after resize/maximize and popup re-check; then mark P0 ✅ in README
 - [x] P0R3 — log filter fixed
 - [x] P0R4 — controller cleanup on error paths (`Page` is now a drop guard; fixed in P0, not deferred)
 - [x] P0R5 — startup failure shown in UI

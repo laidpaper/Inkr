@@ -154,6 +154,10 @@ commands (navigate, bounds, visibility) and replays them once ready.
 
 ## The "airspace" problem
 
+> **Prerequisite (found in P0):** GPUI's default DirectComposition rendering paints over child
+> HWNDs, hiding the page entirely. The app sets `GPUI_DISABLE_DIRECT_COMPOSITION=1` before
+> `Application::new()`. See `notes/P0-findings.md`.
+
 A native child HWND is always drawn **above** GPUI content in its rectangle. Consequences:
 - Nothing GPUI draws may overlap the content area while a page is visible
   (dropdowns, menus, toasts, modals).

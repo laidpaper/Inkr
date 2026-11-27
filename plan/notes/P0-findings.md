@@ -47,8 +47,7 @@
   desktop, so an automated attempt could not focus or screenshot the window. Needs a manual run:
   click "Popup" → does the borderless window appear *above* the page, take clicks/focus, and close
   on Esc / click outside? Result decides ADR-004's primary strategy.
-- Page pixels were not screenshot-verified: `PrintWindow` cannot capture the GPU-composited
-  WebView2 child. Alignment is verified from logged rects vs. client size only.
+- ~~Page pixels were not screenshot-verified~~ — superseded: see "The page was invisible" below.
 - Multi-monitor / mixed-DPI drag not tested (single monitor).
 - Window-level `Popup` placement uses `window.bounds().origin` plus a fixed offset; titlebar offset
   unaccounted for (fine for a spike).
@@ -90,3 +89,19 @@ the expected content, but the size looked wrong.
 ## Popup spike — user result (2026-11-27)
 Popup was **not** full screen (the earlier screenshot was a crop). **Esc closes it and
 click-outside closes it** — confirmed by the user. ADR-004 set to Accepted (popup windows).
+
+## The page was invisible (found 2026-11-27, user asked "where is example.com")
+**P0 acceptance was actually failing:** every WebView2 call succeeded and the title event arrived,
+but the page area was blank white. Cause: GPUI 0.2.2 on Windows creates its window with
+`WS_EX_NOREDIRECTIONBITMAP` and renders through a **DirectComposition** swap chain by default; that
+visual covers child HWNDs, so the WebView2 child is hidden. (My earlier "PrintWindow can't capture
+WebView2" explanation was wrong.)
+- Verified by capturing only the app's own window rect (made topmost, no input): default → white
+  page area; `GPUI_DISABLE_DIRECT_COMPOSITION=1` → example.com renders flush under the 40px top bar.
+- **Fix:** `main()` sets `GPUI_DISABLE_DIRECT_COMPOSITION=1` (if unset) before `Application::new()`
+  reads it (`platform/windows/platform.rs:138`). With it GPUI uses a plain HWND swap chain and the
+  window has a normal redirection bitmap.
+- Consequences to watch: possible loss of window transparency/some compositing perf (not measured;
+  check in P4); it also rules out the "visual hosting" long-term option in ADR-004 unless revisited.
+- The popup spike was verified by the user *before* this fix (with DirectComposition on). Popups
+  are separate top-level windows, so they should still be unaffected, but re-check once.

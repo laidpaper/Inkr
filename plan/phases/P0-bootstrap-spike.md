@@ -81,7 +81,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
       risks. Update `01-architecture.md` if anything differs.
 
 ## Acceptance
-- [ ] `cargo run -p app` opens a window showing example.com below a GPUI top bar.
+- [x] `cargo run -p app` opens a window showing example.com below a GPUI top bar.
 - [x] Top bar displays "Example Domain" (title from WebView2 event).
 - [ ] Resizing / maximizing keeps the page exactly aligned (no gaps, no overflow onto top bar).
 - [x] `cargo build --release` produces `vbrowser.exe`; note its size in findings.

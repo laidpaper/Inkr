@@ -24,6 +24,11 @@ HWND screen rect — not `window.bounds()`, which returns the restored rect when
 the main window's `display_id`, because GPUI falls back to a large default size when it can't
 validate the requested bounds against a display. Strategy 3 (snapshot fallback) is not needed yet.
 
+## Prerequisite found in P0: GPUI must not use DirectComposition
+GPUI's default DirectComposition rendering hides every child HWND, so the page is invisible. The
+app sets `GPUI_DISABLE_DIRECT_COMPOSITION=1` at startup (see `plan/notes/P0-findings.md`). Strategy 4
+(DirectComposition visual hosting) would need a different approach to GPUI's renderer.
+
 ## Consequences
 - Popup windows need focus handling (closing on deactivate) and correct DPI positioning.
 - One helper, `ui::popup::open_popup(anchor_bounds, content)`, is used for all overlapping popups
