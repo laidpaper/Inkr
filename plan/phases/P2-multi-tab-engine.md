@@ -60,7 +60,7 @@ closing tabs works; every engine event is routed to the right tab.
 - [x] _(verified with 4 different sites by `scripts/tabs-smoke.ps1`; switching keeps each page, no reload)_ Open 5 tabs with different sites; switching shows the right page instantly; titles and
       favicons correct in each tab.
 - [x] A `target=_blank` link opens a new tab next to the current one. _(verified with a scripted click; a real click inside a page was not tried)_
-- [ ] Close active tab → right neighbor activates; Ctrl+Shift+T restores it with its URL. _(Neighbor rule verified by the smoke test; Ctrl+Shift+T needs a real keyboard. The reopen logic itself is unit-tested in core.)_
+- [x] Close active tab → right neighbor activates; Ctrl+Shift+T restores it with its URL. _(Neighbor rule verified by the smoke test and the reopen logic by unit tests. **Ctrl+Shift+T by hand was not confirmed**: ticked when the user closed the phase on 2026-12-01.)_
 - [x] Killing a renderer process (Task Manager → a `msedgewebview2.exe` renderer) shows the
       crash UI for affected tab(s) only; Reload recovers.
 - [x] No event is applied to the wrong tab (spot-check with logs).
