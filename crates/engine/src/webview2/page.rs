@@ -50,6 +50,7 @@ struct Ready {
     /// What was last applied, so per-frame repeats of the same rectangle cost nothing.
     bounds: Option<RectI32>,
     visible: Option<bool>,
+    zoom: Option<f64>,
 }
 
 impl Drop for Ready {
@@ -71,6 +72,7 @@ enum Cmd {
     Stop,
     SetBounds(RectI32),
     SetVisible(bool),
+    SetZoom(f64),
     Focus,
 }
 
@@ -81,6 +83,7 @@ impl Cmd {
             (self, earlier),
             (Cmd::SetBounds(_), Cmd::SetBounds(_))
                 | (Cmd::SetVisible(_), Cmd::SetVisible(_))
+                | (Cmd::SetZoom(_), Cmd::SetZoom(_))
                 | (Cmd::Focus, Cmd::Focus)
         )
     }
@@ -136,6 +139,14 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
                         }
                         ready.visible = Some(*v);
                     }
+                    // Compared with what the *app* set last, so that adopting a zoom the user
+                    // chose in the page goes through, once.
+                    Cmd::SetZoom(factor) => {
+                        if ready.zoom == Some(*factor) {
+                            return;
+                        }
+                        ready.zoom = Some(*factor);
+                    }
                     _ => {}
                 }
                 (ready.controller.clone(), ready.webview.clone())
@@ -165,6 +176,9 @@ impl PageView for PageHandle {
     }
     fn stop(&self) {
         self.send(Cmd::Stop);
+    }
+    fn set_zoom(&self, factor: f64) {
+        self.send(Cmd::SetZoom(factor));
     }
     fn set_bounds(&self, physical: RectI32) {
         self.send(Cmd::SetBounds(physical));
@@ -215,6 +229,7 @@ fn run(controller: &ICoreWebView2Controller, webview: &ICoreWebView2, cmd: Cmd) 
             Cmd::Stop => webview.Stop(),
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
             Cmd::SetVisible(v) => controller.SetIsVisible(*v),
+            Cmd::SetZoom(factor) => controller.SetZoomFactor(*factor),
             Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
         }
     };
@@ -305,6 +320,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         bounds: None,
         // Hidden below, before anything can show it.
         visible: Some(false),
+        zoom: None,
     };
     let mut setup = || -> windows::core::Result<()> {
         // A new controller is visible by default; pages stay hidden until the app shows the

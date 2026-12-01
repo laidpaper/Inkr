@@ -181,6 +181,7 @@ impl BrowserState {
                 tab.crashed = true;
                 tab.loading = false;
             }
+            EngineEvent::ZoomChanged(factor) => tab.zoom = *factor,
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::CloseRequested
@@ -471,6 +472,14 @@ mod tests {
             s.tab(ids[1]).map(|t| t.url.as_str()),
             Some("https://new.test/x")
         );
+    }
+
+    #[test]
+    fn apply_zoom_is_per_tab() {
+        let (mut s, ids) = with_tabs(2);
+        s.apply(ids[1], &EngineEvent::ZoomChanged(1.25));
+        assert_eq!(s.tab(ids[1]).map(|t| t.zoom), Some(1.25));
+        assert_eq!(s.tab(ids[0]).map(|t| t.zoom), Some(1.0));
     }
 
     #[test]

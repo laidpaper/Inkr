@@ -12,7 +12,7 @@ use webview2_com::{
     GetFaviconCompletedHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
-    WindowCloseRequestedEventHandler,
+    WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
 };
 use windows::{
     core::Interface,
@@ -48,6 +48,7 @@ pub(super) struct Tokens {
     webview: Vec<(Kind, i64)>,
     got_focus: Option<i64>,
     accelerator: Option<i64>,
+    zoom: Option<i64>,
     favicon: Option<i64>,
 }
 
@@ -87,6 +88,9 @@ impl Tokens {
             }
             if let Some(token) = self.accelerator {
                 let _ = controller.remove_AcceleratorKeyPressed(token);
+            }
+            if let Some(token) = self.zoom {
+                let _ = controller.remove_ZoomFactorChanged(token);
             }
         }
     }
@@ -360,6 +364,22 @@ pub(super) fn register(
     let mut token = 0i64;
     unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token)? };
     tokens.accelerator = Some(token);
+
+    let tx2 = tx.clone();
+    let handler = ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+        let Some(controller) = controller else {
+            return Ok(());
+        };
+        let mut factor = 1.0f64;
+        // SAFETY: `controller` is live for this callback and `factor` outlives the call.
+        unsafe { controller.ZoomFactor(&mut factor)? };
+        tracing::debug!(?tab, factor, "zoom changed");
+        send(&tx2, tab, EngineEvent::ZoomChanged(factor));
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { controller.add_ZoomFactorChanged(&handler, &mut token)? };
+    tokens.zoom = Some(token);
 
     let tx2 = tx.clone();
     let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {

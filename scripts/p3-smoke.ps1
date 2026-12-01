@@ -30,14 +30,14 @@ try {
   Check "Alt+Left goes back" (WaitTitle "^one \d" 10)
   Send-Key "alt-right"
   Check "Alt+Right goes forward" (WaitTitle "^two \d" 10)
-  $n = (Requests "/two").Count
+  $n = @(Requests "/two").Count
   Send-Key "f5"; Start-Sleep -Seconds 2
-  $after = Requests "/two"
+  $after = @(Requests "/two")
   Check "F5 asks the server again" ($after.Count -gt $n)
   Check "F5 does not bypass the cache" ($after[-1] -notmatch "no-cache")
   $n = $after.Count
   Send-Key "ctrl-f5"; Start-Sleep -Seconds 2
-  $after = Requests "/two"
+  $after = @(Requests "/two")
   Check "Ctrl+F5 asks the server again" ($after.Count -gt $n)
   Check "Ctrl+F5 bypasses the cache (no-cache request)" ($after[-1] -match "no-cache")
 
@@ -51,9 +51,38 @@ try {
     Check "found the page's input window" $false
   }
 
+  "--- 3.3 zoom"
+  Focus-Omnibox; TypeText "$base/two"; Enter
+  Check "page two loads at 100% (1264 CSS px wide)" (WaitTitle "^two 1264x" 10)
+  Send-Key "ctrl-="
+  Check "Ctrl+= zooms to 110% (narrower page)" (WaitTitle "^two 1149x" 8)
+  Send-Key "ctrl-="
+  Check "again: 125%" (WaitTitle "^two 1011x" 8)
+  Send-Key "ctrl--"
+  Check "Ctrl+- steps back to 110%" (WaitTitle "^two 1149x" 8)
+  Focus-Omnibox; TypeText "$base/one"; Enter
+  Check "the zoom stays after navigating" (WaitTitle "^one 1149x" 10)
+  Click 1182 70   # the zoom badge at the right end of the address bar
+  Check "clicking the badge resets to 100%" (WaitTitle "^one 1264x" 8)
+
+  # Ctrl+wheel inside the page: the engine reports the change, the app adopts it.
+  $render = Find-PageWindow
+  $before = LogCount "zoom changed"
+  [W]::PostMessage($render, 0x20A, [IntPtr]((120 -shl 16) -bor 0x0008), (Pack 5800 500)) | Out-Null
+  $zoomed = WaitTitle "^one 1149x" 8
+  Check "Ctrl+wheel in the page zooms it" $zoomed
+  if ($zoomed) {
+    Check "the app hears about it" ((LogCount "zoom changed") -gt $before)
+    Focus-Omnibox; TypeText "$base/two"; Enter
+    Check "a wheel zoom also stays after navigating" (WaitTitle "^two 1149x" 10)
+  }
+  Send-Key "ctrl-0"
+  Check "Ctrl+0 resets to 100%" (WaitTitle " 1264x" 8)
+
   Stop-App
 } finally {
-  try { Invoke-WebRequest "$base/quit" -UseBasicParsing -TimeoutSec 3 | Out-Null } catch {}
+  if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+  try{ Invoke-WebRequest "$base/quit" -UseBasicParsing -TimeoutSec 3 | Out-Null } catch {}
   Start-Sleep -Milliseconds 300
   if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
 }

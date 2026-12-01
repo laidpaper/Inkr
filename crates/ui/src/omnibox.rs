@@ -25,12 +25,16 @@ pub enum OmniboxEvent {
     Dismissed,
     /// The omnibox gained focus; the host should take Win32 focus away from the page.
     Focused,
+    /// The zoom badge was clicked.
+    ResetZoom,
 }
 
 pub struct Omnibox {
     input: Entity<InputState>,
     /// URL of the active tab, shown when not editing.
     url: SharedString,
+    /// Zoom percentage to show as a badge; `None` at 100%.
+    zoom: Option<u32>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -67,6 +71,7 @@ impl Omnibox {
         Self {
             input,
             url: SharedString::default(),
+            zoom: None,
             _subscriptions: vec![subscription],
         }
     }
@@ -75,6 +80,14 @@ impl Omnibox {
     pub fn set_url(&mut self, url: &str, cx: &mut Context<Self>) {
         if self.url != url {
             self.url = url.to_owned().into();
+            cx.notify();
+        }
+    }
+
+    /// Sets the zoom badge: the percentage to show, or `None` to hide it.
+    pub fn set_zoom(&mut self, percent: Option<u32>, cx: &mut Context<Self>) {
+        if self.zoom != percent {
+            self.zoom = percent;
             cx.notify();
         }
     }
@@ -90,6 +103,8 @@ impl Omnibox {
             input.set_value(url, window, cx);
             input.focus(window, cx);
         });
+        // Select here too: if the input already had focus (Ctrl+L twice) no focus event follows.
+        window.dispatch_action(Box::new(SelectAll), cx);
     }
 
     pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
@@ -200,5 +215,25 @@ impl Render for Omnibox {
                     )
                     .when(!focused, |d| d.child(idle_overlay)),
             )
+            .when_some(self.zoom, |d, percent| {
+                let hover = p.press;
+                d.child(
+                    div()
+                        .id("omnibox-zoom")
+                        .flex_none()
+                        .h(px(20.))
+                        .px(px(8.))
+                        .rounded(px(10.))
+                        .bg(p.hover)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(type_scale::UI_S))
+                        .text_color(p.text_2)
+                        .hover(move |s| s.bg(hover))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::ResetZoom)))
+                        .child(format!("{percent}%")),
+                )
+            })
     }
 }

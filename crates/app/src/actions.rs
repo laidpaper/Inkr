@@ -23,6 +23,9 @@ gpui::actions!(
         HardReload,
         GoBack,
         GoForward,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
         ToggleFullscreen,
     ]
 );

@@ -26,6 +26,8 @@ pub struct Tab {
     pub last_active: Instant,
     /// The page's process died; the UI shows a "This page crashed" state until it reloads.
     pub crashed: bool,
+    /// Page zoom factor (`1.0` = 100%).
+    pub zoom: f64,
 }
 
 impl Tab {
@@ -42,6 +44,7 @@ impl Tab {
             lifecycle: TabLifecycle::Live,
             last_active: Instant::now(),
             crashed: false,
+            zoom: crate::zoom::DEFAULT_ZOOM,
         }
     }
 }

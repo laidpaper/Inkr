@@ -46,3 +46,19 @@ Posted messages cannot hold Ctrl/Alt/Shift, and scripts must not inject real inp
 therefore read keystrokes from the file named by `VBROWSER_TEST_COMMANDS`
 (`crates/app/src/test_hook.rs`) and run them like page shortcuts. It covers what a command *does*,
 not whether the real key combination arrives. Release builds do not contain it.
+
+## 3.3 Zoom
+- `put_ZoomFactor` sets the page's default zoom (kept across navigations). A zoom the user chose in
+  the page (Ctrl+wheel) is reset by the next navigation, so on `ZoomFactorChanged` the app sets the
+  same factor again, which adopts it. Chrome's wheel/key steps equal the plan's list.
+- `ZoomFactorChanged` was only seen for user zooming, not for `put_ZoomFactor`; the app updates its
+  own state when it zooms and does not rely on the event.
+- Zoom keys are now taken from the page, so there is one code path. Zoom is per tab until P5.
+- Verified: keys, badge click, Ctrl+wheel (posted to the page window), persistence across
+  navigation.
+
+## Found while testing
+- Ctrl+L while the address bar already had focus did not select its text (no focus event follows);
+  `focus_and_select` now selects itself. The same path covers a window that was not in front.
+- Two `Invalid window handle` errors are logged while the window closes (GPUI teardown; present in
+  the P2 logs too). Not investigated.

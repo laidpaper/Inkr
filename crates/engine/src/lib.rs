@@ -19,6 +19,8 @@ pub trait PageView {
     /// Reloads without using the cache.
     fn hard_reload(&self);
     fn stop(&self);
+    /// Sets the zoom factor (`1.0` = 100%). It stays across navigations.
+    fn set_zoom(&self, factor: f64);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

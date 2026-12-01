@@ -30,11 +30,11 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
       _(Back verified with a posted XButton1; the app handles the same buttons over the toolbar and tabs.)_
 
 ### 3.3 Zoom
-- [ ] Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel → `controller.put_ZoomFactor` in steps
+- [x] Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel → `controller.put_ZoomFactor` in steps
       [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0].
-- [ ] Listen to `ZoomFactorChanged` (Ctrl+wheel inside page) to keep state in sync.
-- [ ] Show zoom % badge in omnibox when ≠ 100% (click → reset).
-- [ ] Per-site zoom persistence → P5 (leave a TODO).
+- [x] Listen to `ZoomFactorChanged` (Ctrl+wheel inside page) to keep state in sync.
+- [x] Show zoom % badge in omnibox when ≠ 100% (click → reset). _(Verified by `scripts/p3-smoke.ps1`.)_
+- [x] Per-site zoom persistence → P5 (leave a TODO). _(TODO in `crates/core/src/zoom.rs`.)_
 
 ### 3.4 Find in page
 - [ ] Find bar in GPUI **above the content area** (shrinks content; no overlay):

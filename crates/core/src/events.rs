@@ -39,6 +39,8 @@ pub enum EngineEvent {
     },
     /// The page called `window.close()`.
     CloseRequested,
+    /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).
+    ZoomChanged(f64),
     /// A page element entered or left fullscreen.
     FullscreenChanged(bool),
     /// A browser or renderer process behind this page died; the page is unusable until reloaded.

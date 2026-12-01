@@ -8,7 +8,8 @@ use gpui::{
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
     url_input::{resolve, DEFAULT_SEARCH_TEMPLATE},
-    BrowserState, EngineEvent, RectI32, ShortcutKey, Tab, TabEvent, TabId, NEW_TAB_URL,
+    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, RectI32, ShortcutKey, Tab,
+    TabEvent, TabId, DEFAULT_ZOOM, NEW_TAB_URL,
 };
 use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
@@ -211,6 +212,13 @@ impl BrowserWindow {
             EngineEvent::ProcessFailed { .. } | EngineEvent::LoadingChanged { .. } => {
                 self.apply_visibility();
             }
+            // Zoom chosen in the page (Ctrl+wheel) lasts only until the next navigation unless
+            // the app adopts it.
+            EngineEvent::ZoomChanged(factor) => {
+                if let Some(page) = self.pages.get(&tab) {
+                    page.set_zoom(factor);
+                }
+            }
             EngineEvent::FullscreenChanged(on) => {
                 tracing::debug!(?tab, on, "page fullscreen changed (handled in P3)");
             }
@@ -249,6 +257,10 @@ impl BrowserWindow {
                 }
             }
             OmniboxEvent::Dismissed => window.focus(&self.focus_handle),
+            OmniboxEvent::ResetZoom => {
+                self.set_active_zoom(|_| DEFAULT_ZOOM, window, cx);
+                self.focus_active_page(window, cx);
+            }
             OmniboxEvent::Focused => {
                 if let Some(engine) = &self.engine {
                     engine.release_focus();
@@ -270,14 +282,32 @@ impl BrowserWindow {
         self.sync_chrome(window, cx);
     }
 
+    /// Changes the active tab's zoom to `next(current)`.
+    fn set_active_zoom(
+        &mut self,
+        next: impl FnOnce(f64) -> f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.state.active.and_then(|id| self.state.tab_mut(id)) else {
+            return;
+        };
+        tab.zoom = next(tab.zoom);
+        let factor = tab.zoom;
+        self.with_active_page(|page| page.set_zoom(factor));
+        self.sync_chrome(window, cx);
+    }
+
     /// Pushes model state into the omnibox and the window title, and repaints.
     fn sync_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (url, title) = match self.state.active_tab() {
-            Some(tab) => (tab.url.clone(), tab_title(tab)),
-            None => Default::default(),
+        let (url, title, zoom) = match self.state.active_tab() {
+            Some(tab) => (tab.url.clone(), tab_title(tab), zoom_percent(tab.zoom)),
+            None => (String::new(), String::new(), 100),
         };
-        self.omnibox
-            .update(cx, |omnibox, cx| omnibox.set_url(&url, cx));
+        self.omnibox.update(cx, |omnibox, cx| {
+            omnibox.set_url(&url, cx);
+            omnibox.set_zoom((zoom != 100).then_some(zoom), cx);
+        });
         window.set_window_title(&format!("{title} — V-Browser"));
         cx.notify();
     }
@@ -547,6 +577,17 @@ impl Render for BrowserWindow {
                 MouseButton::Navigate(NavigationDirection::Forward),
                 cx.listener(|this, _, _, _| this.with_active_page(|p| p.go_forward())),
             )
+            .on_action(
+                cx.listener(|this, _: &ZoomIn, window, cx| {
+                    this.set_active_zoom(zoom_in, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &ZoomOut, window, cx| {
+                this.set_active_zoom(zoom_out, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| {
+                this.set_active_zoom(|_| DEFAULT_ZOOM, window, cx)
+            }))
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| {
                 window.toggle_fullscreen();
             }));

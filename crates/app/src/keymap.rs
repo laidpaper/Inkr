@@ -52,14 +52,11 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::HardReload => Box::new(a::HardReload),
         K::Back => Box::new(a::GoBack),
         K::Forward => Box::new(a::GoForward),
+        K::ZoomIn => Box::new(a::ZoomIn),
+        K::ZoomOut => Box::new(a::ZoomOut),
+        K::ZoomReset => Box::new(a::ZoomReset),
         K::Fullscreen => Box::new(a::ToggleFullscreen),
-        K::SelectTab(_)
-        | K::ZoomIn
-        | K::ZoomOut
-        | K::ZoomReset
-        | K::Find
-        | K::DevTools
-        | K::NewWindow => return None,
+        K::SelectTab(_) | K::Find | K::DevTools | K::NewWindow => return None,
     })
 }
 

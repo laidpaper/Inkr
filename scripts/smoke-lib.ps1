@@ -38,8 +38,9 @@ function Check($label, $ok) { if ($ok) { "  PASS  $label" } else { "  FAIL  $lab
 # Starts the debug build with the test hook, parked off-screen without activating it.
 function Start-App($name) {
   $exe = Join-Path $Repo "target\debug\vbrowser.exe"
-  $script:log = Join-Path $OutDir "$name.log"
-  $script:commands = Join-Path $OutDir "$name.commands"
+  # Unique per run, so an instance left over from an earlier run is not driven by this one.
+  $script:log = Join-Path $OutDir "$name-$PID.log"
+  $script:commands = Join-Path $OutDir "$name-$PID.commands"
   Set-Content -Path $script:commands -Value $null -Encoding ascii
   $env:VBROWSER_THEME = "light"
   $env:VBROWSER_TEST_COMMANDS = $script:commands
@@ -68,7 +69,12 @@ function Finish() {
 
 function Pack($x, $y) { return [IntPtr](((($y -band 0xFFFF) -shl 16) -bor ($x -band 0xFFFF))) }
 function Title() { return [W]::TitleOf($script:h) }
-function WaitTitle($pattern, $seconds) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { if ((Title) -match $pattern) { return $true }; Start-Sleep -Milliseconds 200 }; return $false }
+function WaitTitle($pattern, $seconds) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $end) { if ((Title) -match $pattern) { return $true }; Start-Sleep -Milliseconds 200 }
+  Write-Host "        (waiting for '$pattern', the title is '$(Title)')"
+  return $false
+}
 
 # Client coordinates in physical pixels (the scripts assume 100% scale).
 function Hover($cx, $cy, $to = $script:h) {
