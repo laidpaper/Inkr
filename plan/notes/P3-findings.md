@@ -124,3 +124,12 @@ off-screen window, page included, into a PNG. It reads only.
   tab", which opens in the background next to the current tab.
 - Driven debug runs select the new item with `SetSelectedCommandId` + `Handled` instead of showing
   the menu.
+
+## 3.9 Multiple windows
+- Each window has its own `EngineHost`, event channel and tab model over the same user data folder;
+  two environments with identical options in one process work.
+- A new window is offset 32 px from the one it came from.
+- GPUI quits only when no window at all is left, popups included, so the app also quits when the
+  last *browser* window closes.
+- Pages are now closed in `on_window_should_close`, while their parent window still exists.
+- Ctrl+N is taken from the page.

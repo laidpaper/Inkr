@@ -8,10 +8,9 @@
 use std::{path::PathBuf, time::Duration};
 
 use gpui::{App, Entity};
-use gpui_component::Root;
 use vbrowser_core::ShortcutKey;
 
-use crate::browser_window::BrowserWindow;
+use crate::{app_windows, browser_window::BrowserWindow};
 
 const ENV: &str = "VBROWSER_TEST_COMMANDS";
 
@@ -46,18 +45,23 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
-/// Runs `stroke` in the most recently opened browser window.
-fn run(stroke: &str, cx: &mut App) {
+/// Runs a line: `ctrl-t` in the newest browser window, or `1:ctrl-t` in the oldest (2 the next,
+/// and so on).
+fn run(line: &str, cx: &mut App) {
+    let (window, stroke) = match line.split_once(':') {
+        Some((number, stroke)) => (number.parse::<usize>().ok(), stroke),
+        None => (None, line),
+    };
     let Some(key) = ShortcutKey::from_stroke(stroke) else {
         tracing::warn!(%stroke, "test hook: unknown keystroke");
         return;
     };
-    let Some(handle) = cx
-        .windows()
-        .into_iter()
-        .filter_map(|w| w.downcast::<Root>())
-        .max_by_key(|w| w.window_id().as_u64())
-    else {
+    let windows = app_windows::browser_windows(cx);
+    let chosen = match window {
+        Some(number) => windows.get(number.saturating_sub(1)),
+        None => windows.last(),
+    };
+    let Some(&handle) = chosen else {
         return;
     };
     let result = handle.update(cx, |root, window, cx| {

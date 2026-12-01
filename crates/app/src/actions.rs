@@ -30,6 +30,7 @@ gpui::actions!(
         OpenDevTools,
         Print,
         ViewSource,
+        NewWindow,
         ToggleFullscreen,
     ]
 );

@@ -21,7 +21,7 @@ use vbrowser_ui::{
     toolbar::Toolbar,
 };
 
-use crate::{actions::*, keymap};
+use crate::{actions::*, app_windows, keymap};
 
 mod find;
 mod fullscreen;
@@ -103,6 +103,15 @@ impl BrowserWindow {
             cx.on_release(|this, _| this.close_all_pages()),
         ];
 
+        // Close the pages while the window they live in still exists.
+        let view = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            if let Some(view) = view.upgrade() {
+                view.update(cx, |this, _| this.close_all_pages());
+            }
+            true
+        });
+
         // Like a fresh browser: start with the address bar ready for typing. Deferred because
         // the window's `Root` layer does not exist yet while this constructor runs.
         cx.defer_in(window, |this, window, cx| {
@@ -130,6 +139,7 @@ impl BrowserWindow {
             _subscriptions: subscriptions,
         };
         this.reconcile_pages();
+        this.sync_chrome(window, cx);
         this
     }
 
@@ -639,6 +649,15 @@ impl Render for BrowserWindow {
             }))
             .on_action(cx.listener(|this, _: &Print, _, _| this.with_active_page(|p| p.print())))
             .on_action(cx.listener(|this, _: &ViewSource, window, cx| this.view_source(window, cx)))
+            .on_action(cx.listener(|_, _: &NewWindow, window, cx| {
+                let bounds = app_windows::cascaded(window.bounds());
+                // Deferred: a window cannot be opened while this one is handling an event.
+                cx.defer(move |cx| {
+                    if let Err(e) = app_windows::open(cx, Some(bounds)) {
+                        tracing::error!(error = %e, "failed to open a new window");
+                    }
+                });
+            }))
             .on_action(cx.listener(|this, _: &ToggleFullscreen, window, cx| {
                 this.toggle_fullscreen(window, cx)
             }))

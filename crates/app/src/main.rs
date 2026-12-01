@@ -1,18 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;
+mod app_windows;
 mod browser_window;
 mod keymap;
 #[cfg(debug_assertions)]
 mod test_hook;
 
-use gpui::{
-    px, size, App, AppContext as _, Application, Bounds, TitlebarOptions, WindowBounds,
-    WindowOptions,
-};
-
-use browser_window::BrowserWindow;
-use gpui_component::Root;
+use gpui::{App, Application};
 
 /// Debug builds log to the console; release builds (no console) log to a daily rolling file in
 /// `%LOCALAPPDATA%\VBrowser\logs`. The returned guard must live for the whole of `main`.
@@ -59,30 +54,11 @@ fn main() {
             vbrowser_ui::theme::init(cx);
             vbrowser_ui::find_bar::init(cx);
             keymap::bind(cx);
+            app_windows::quit_when_last_closes(cx);
             #[cfg(debug_assertions)]
             test_hook::start(cx);
 
-            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-            let result = cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    // The tab strip is the title bar (ADR-005): no native caption.
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("V-Browser".into()),
-                        appears_transparent: true,
-                        ..Default::default()
-                    }),
-                    window_min_size: Some(size(px(480.), px(320.))),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let view = cx.new(|cx| BrowserWindow::new(window, cx));
-                    // gpui-component widgets (the omnibox `Input`) require its `Root` as the
-                    // window's first layer.
-                    cx.new(|cx| Root::new(view, window, cx))
-                },
-            );
-            if let Err(e) = result {
+            if let Err(e) = app_windows::open(cx, None) {
                 tracing::error!(error = %e, "failed to open main window");
                 cx.quit();
                 return;

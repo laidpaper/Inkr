@@ -139,8 +139,6 @@ impl ShortcutKey {
     ///
     /// Only commands the *app* must carry out. Reload, hard reload, back and forward are left to
     /// WebView2, which applies them to the focused page itself, as it does DevTools and printing.
-    /// New window stays
-    /// native until the app implements it.
     pub fn intercept_in_page(self) -> bool {
         use ShortcutKey as K;
         matches!(
@@ -158,6 +156,7 @@ impl ShortcutKey {
                 | K::ZoomReset
                 | K::Find
                 | K::ViewSource
+                | K::NewWindow
                 | K::Fullscreen
         )
     }
@@ -168,7 +167,7 @@ impl ShortcutKey {
         use ShortcutKey as K;
         matches!(
             self,
-            K::NewTab | K::CloseTab | K::ReopenTab | K::ViewSource | K::Fullscreen
+            K::NewTab | K::CloseTab | K::ReopenTab | K::ViewSource | K::NewWindow | K::Fullscreen
         )
     }
 }

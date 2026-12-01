@@ -71,10 +71,10 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
       action otherwise opens a new *window*). _(The new item and the background tab are verified by the smoke test, which picks the item without showing the menu; how the menu looks is to be checked by hand.)_
 
 ### 3.9 Multiple windows
-- [ ] Ctrl+N opens another `BrowserWindow` (own `EngineHost` parented to its HWND, same profile
+- [x] Ctrl+N opens another `BrowserWindow` (own `EngineHost` parented to its HWND, same profile
       dir → same environment params; WebView2 shares the browser process automatically when
-      user data folder + options match).
-- [ ] Closing last window quits the app.
+      user data folder + options match). _(Verified by `scripts/windows-smoke.ps1`.)_
+- [x] Closing last window quits the app. _(Same script.)_
 
 ## Acceptance
 - [ ] With the cursor in a page text field: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+Tab, F5, Alt+Left all

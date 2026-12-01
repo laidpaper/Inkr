@@ -28,8 +28,7 @@ pub fn bindings() -> Vec<KeyBinding> {
     out
 }
 
-/// The action that carries out `key`. `None` for commands whose behavior lands in a later task
-/// (zoom, find, DevTools, new window), which are not bound so their keys are not swallowed.
+/// The action that carries out `key`. `None` only for a tab number no keystroke has.
 pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
     use ShortcutKey as K;
     Some(match key {
@@ -60,7 +59,8 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::Print => Box::new(a::Print),
         K::ViewSource => Box::new(a::ViewSource),
         K::Fullscreen => Box::new(a::ToggleFullscreen),
-        K::SelectTab(_) | K::NewWindow => return None,
+        K::NewWindow => Box::new(a::NewWindow),
+        K::SelectTab(_) => return None,
     })
 }
 
