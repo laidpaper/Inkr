@@ -3,6 +3,8 @@
 mod actions;
 mod browser_window;
 mod keymap;
+#[cfg(debug_assertions)]
+mod test_hook;
 
 use gpui::{
     px, size, App, AppContext as _, Application, Bounds, TitlebarOptions, WindowBounds,
@@ -56,6 +58,8 @@ fn main() {
             vbrowser_ui::fonts::load(cx);
             vbrowser_ui::theme::init(cx);
             keymap::bind(cx);
+            #[cfg(debug_assertions)]
+            test_hook::start(cx);
 
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
             let result = cx.open_window(

@@ -11,7 +11,8 @@ use std::{
 use futures::channel::mpsc::UnboundedSender;
 use vbrowser_core::{EngineEvent, RectI32, TabEvent, TabId};
 use webview2_com::{
-    CreateCoreWebView2ControllerCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+    CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
+    Microsoft::Web::WebView2::Win32::*,
 };
 use windows::Win32::Foundation::{HWND, RECT};
 
@@ -66,6 +67,7 @@ enum Cmd {
     GoBack,
     GoForward,
     Reload,
+    HardReload,
     Stop,
     SetBounds(RectI32),
     SetVisible(bool),
@@ -158,6 +160,9 @@ impl PageView for PageHandle {
     fn reload(&self) {
         self.send(Cmd::Reload);
     }
+    fn hard_reload(&self) {
+        self.send(Cmd::HardReload);
+    }
     fn stop(&self) {
         self.send(Cmd::Stop);
     }
@@ -196,6 +201,17 @@ fn run(controller: &ICoreWebView2Controller, webview: &ICoreWebView2, cmd: Cmd) 
             Cmd::GoBack => webview.GoBack(),
             Cmd::GoForward => webview.GoForward(),
             Cmd::Reload => webview.Reload(),
+            // There is no "reload without cache" method, so ask through the DevTools protocol.
+            Cmd::HardReload => webview.CallDevToolsProtocolMethod(
+                &hstring("Page.reload"),
+                &hstring(r#"{"ignoreCache":true}"#),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, _| {
+                    if let Err(e) = result {
+                        tracing::warn!(error = %e, "hard reload failed");
+                    }
+                    Ok(())
+                })),
+            ),
             Cmd::Stop => webview.Stop(),
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
             Cmd::SetVisible(v) => controller.SetIsVisible(*v),

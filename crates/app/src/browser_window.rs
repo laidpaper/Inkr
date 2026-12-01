@@ -3,7 +3,7 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 use futures::{channel::mpsc, StreamExt};
 use gpui::{
     canvas, div, prelude::*, px, App, Context, Entity, FocusHandle, ImageFormat, IntoElement,
-    MouseButton, Render, SharedString, Subscription, Window,
+    MouseButton, NavigationDirection, Render, SharedString, Subscription, Window,
 };
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
@@ -221,7 +221,12 @@ impl BrowserWindow {
 
     /// A shortcut pressed while the page had focus: run the very action the keymap would. Actions
     /// that need typing in the app (new tab, address bar) take Win32 focus back themselves.
-    fn run_shortcut(&mut self, key: ShortcutKey, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn run_shortcut(
+        &mut self,
+        key: ShortcutKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Actions are dispatched from the focused element; the root is where the handlers are.
         window.focus(&self.focus_handle);
         if let Some(action) = keymap::action_for(key) {
@@ -320,15 +325,23 @@ impl BrowserWindow {
         }
     }
 
+    /// Runs `op` on the active page, if there is one.
+    fn with_active_page(&self, op: impl FnOnce(&PageHandle)) {
+        if let Some(page) = self.active_page() {
+            op(page);
+        }
+    }
+
+    /// The toolbar button: Reload, or Stop while the page is loading.
     fn reload_or_stop(&mut self) {
         let loading = self.state.active_tab().is_some_and(|t| t.loading);
-        if let Some(page) = self.active_page() {
+        self.with_active_page(|page| {
             if loading {
                 page.stop();
             } else {
                 page.reload();
             }
-        }
+        });
     }
 
     fn callback(
@@ -435,15 +448,9 @@ impl Render for BrowserWindow {
             can_go_forward: active.is_some_and(|t| t.can_go_forward),
             loading: active.is_some_and(|t| t.loading),
             omnibox: self.omnibox.clone(),
-            on_back: Self::callback(&view, |this, _, _| {
-                if let Some(page) = this.active_page() {
-                    page.go_back();
-                }
-            }),
+            on_back: Self::callback(&view, |this, _, _| this.with_active_page(|p| p.go_back())),
             on_forward: Self::callback(&view, |this, _, _| {
-                if let Some(page) = this.active_page() {
-                    page.go_forward();
-                }
+                this.with_active_page(|p| p.go_forward())
             }),
             on_reload: Self::callback(&view, |this, _, _| this.reload_or_stop()),
             on_stop: Self::callback(&view, |this, _, _| this.reload_or_stop()),
@@ -470,11 +477,7 @@ impl Render for BrowserWindow {
                 "Something went wrong while showing it. Reloading usually fixes it.".into(),
                 Some((
                     "Reload",
-                    Self::callback(&view, |this, _, _| {
-                        if let Some(page) = this.active_page() {
-                            page.reload();
-                        }
-                    }),
+                    Self::callback(&view, |this, _, _| this.with_active_page(|p| p.reload())),
                 )),
             )
         } else {
@@ -525,17 +528,25 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &LastTab, window, cx| {
                 this.switch_tab(window, cx, |s| s.activate_last());
             }))
-            .on_action(cx.listener(|this, _: &Reload, _, _| this.reload_or_stop()))
-            .on_action(cx.listener(|this, _: &GoBack, _, _| {
-                if let Some(page) = this.active_page() {
-                    page.go_back();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &GoForward, _, _| {
-                if let Some(page) = this.active_page() {
-                    page.go_forward();
-                }
-            }))
+            .on_action(cx.listener(|this, _: &Reload, _, _| this.with_active_page(|p| p.reload())))
+            .on_action(
+                cx.listener(|this, _: &HardReload, _, _| {
+                    this.with_active_page(|p| p.hard_reload())
+                }),
+            )
+            .on_action(cx.listener(|this, _: &GoBack, _, _| this.with_active_page(|p| p.go_back())))
+            .on_action(
+                cx.listener(|this, _: &GoForward, _, _| this.with_active_page(|p| p.go_forward())),
+            )
+            // The side buttons of the mouse over the chrome; over a page WebView2 handles them.
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, _, _| this.with_active_page(|p| p.go_back())),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, _, _| this.with_active_page(|p| p.go_forward())),
+            )
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| {
                 window.toggle_fullscreen();
             }));

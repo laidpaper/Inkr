@@ -1,0 +1,44 @@
+# A tiny local web server for the smoke scripts: serves the pages below on localhost and logs every
+# request ("GET /page cache-control=...") to -Log. Stops on GET /quit.
+param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Log)
+
+# The title reports the viewport size, so a script can see zoom and layout changes from outside.
+function Page($name, $body) {
+  return "<!doctype html><meta charset=utf-8><title>$name</title><body style='margin:0;font:16px sans-serif'>$body" +
+    "<script>function t(){document.title='$name '+innerWidth+'x'+innerHeight}addEventListener('resize',t);t()</script>"
+}
+
+$pages = @{
+  "/one"  = Page "one"  "<h1>First page</h1><p><a href='/two' style='display:block;width:600px;height:200px;background:#ddd'>second page</a></p>"
+  "/two"  = Page "two"  "<h1>Second page</h1>"
+  # "needle" appears exactly 7 times in the visible text.
+  "/find" = Page "find" ("<h1>Haystack</h1>" + ("<p>hay hay needle hay</p>" * 7))
+  "/tone" = Page "tone" "<h1>Tone</h1><script>const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.001;o.connect(g).connect(c.destination);o.start()</script>"
+}
+
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://localhost:$Port/")
+$listener.Start()
+try {
+  while ($listener.IsListening) {
+    $context = $listener.GetContext()
+    $path = $context.Request.Url.AbsolutePath
+    Add-Content -Path $Log -Value ("GET {0} cache-control={1}" -f $path, $context.Request.Headers["Cache-Control"])
+    if ($path -eq "/quit") { $context.Response.Close(); break }
+    $response = $context.Response
+    if ($pages.ContainsKey($path)) {
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes($pages[$path])
+      $response.ContentType = "text/html; charset=utf-8"
+      # Cacheable, so that only a hard reload asks to bypass the cache.
+      $response.Headers.Add("Cache-Control", "max-age=600")
+    } else {
+      $bytes = [byte[]]@()
+      $response.StatusCode = 404
+    }
+    $response.ContentLength64 = $bytes.Length
+    $response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $response.Close()
+  }
+} finally {
+  $listener.Stop()
+}

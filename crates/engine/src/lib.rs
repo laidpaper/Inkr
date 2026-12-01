@@ -16,6 +16,8 @@ pub trait PageView {
     fn go_back(&self);
     fn go_forward(&self);
     fn reload(&self);
+    /// Reloads without using the cache.
+    fn hard_reload(&self);
     fn stop(&self);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);

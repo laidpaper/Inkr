@@ -48,8 +48,8 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::SelectTab(6) => Box::new(a::SelectTab6),
         K::SelectTab(7) => Box::new(a::SelectTab7),
         K::SelectTab(8) => Box::new(a::SelectTab8),
-        // No hard-reload distinction in the app yet; both reload.
-        K::Reload | K::HardReload => Box::new(a::Reload),
+        K::Reload => Box::new(a::Reload),
+        K::HardReload => Box::new(a::HardReload),
         K::Back => Box::new(a::GoBack),
         K::Forward => Box::new(a::GoForward),
         K::Fullscreen => Box::new(a::ToggleFullscreen),

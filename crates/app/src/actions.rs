@@ -20,6 +20,7 @@ gpui::actions!(
         SelectTab7,
         SelectTab8,
         Reload,
+        HardReload,
         GoBack,
         GoForward,
         ToggleFullscreen,

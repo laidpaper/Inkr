@@ -1,0 +1,67 @@
+//! A seam for the smoke scripts, **debug builds only**. Shortcuts with Ctrl/Alt/Shift cannot be
+//! tested by posting window messages (modifiers are read from the real keyboard), and the scripts
+//! must never inject real input. So when `VBROWSER_TEST_COMMANDS` names a file, each keystroke
+//! written to it (one per line, in the shortcut table's spelling, e.g. `ctrl-f`) runs exactly as
+//! if a focused page had forwarded it.
+
+use std::{path::PathBuf, time::Duration};
+
+use gpui::{App, Entity};
+use gpui_component::Root;
+use vbrowser_core::ShortcutKey;
+
+use crate::browser_window::BrowserWindow;
+
+const ENV: &str = "VBROWSER_TEST_COMMANDS";
+
+pub fn start(cx: &mut App) {
+    let Some(path) = std::env::var_os(ENV).map(PathBuf::from) else {
+        return;
+    };
+    tracing::warn!(path = %path.display(), "test hook active");
+    cx.spawn(async move |cx| {
+        let mut done = 0;
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            // Only complete lines, so a half-written one waits for the next round.
+            let complete = text.rfind('\n').map_or("", |end| &text[..end]);
+            for line in complete.lines().skip(done) {
+                done += 1;
+                let stroke = line.trim().to_owned();
+                if cx.update(|cx| run(&stroke, cx)).is_err() {
+                    return;
+                }
+            }
+        }
+    })
+    .detach();
+}
+
+/// Runs `stroke` in the most recently opened browser window.
+fn run(stroke: &str, cx: &mut App) {
+    let Some(key) = ShortcutKey::from_stroke(stroke) else {
+        tracing::warn!(%stroke, "test hook: unknown keystroke");
+        return;
+    };
+    let Some(handle) = cx
+        .windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<Root>())
+        .max_by_key(|w| w.window_id().as_u64())
+    else {
+        return;
+    };
+    let result = handle.update(cx, |root, window, cx| {
+        let view: Result<Entity<BrowserWindow>, _> = root.view().clone().downcast();
+        if let Ok(view) = view {
+            tracing::debug!(%stroke, ?key, "test hook");
+            view.update(cx, |this, cx| this.run_shortcut(key, window, cx));
+        }
+    });
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "test hook: window gone");
+    }
+}

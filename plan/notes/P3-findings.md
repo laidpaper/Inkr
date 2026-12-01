@@ -29,3 +29,20 @@ Unit tests cover the key matching (every table keystroke is producible from a ke
 everything intercepted has an action. `scripts/tabs-smoke.ps1` still passes (23 checks).
 **Not verified:** Ctrl/Alt/Shift combinations (posted messages cannot hold modifiers), F11 (would
 move the window onto a real screen), non-US keyboard layouts.
+
+## 3.2 Navigation commands
+- There is no hard-reload method; `CallDevToolsProtocolMethod("Page.reload", {"ignoreCache":true})`
+  works (the request carries `Cache-Control: no-cache`).
+- F5 / Ctrl+R now always reload. Only the toolbar button toggles Reload/Stop.
+- Back, forward, reload and hard reload are still native in a focused page; the app's versions run
+  when the chrome has focus.
+- Middle-click on Back/Forward (optional) was skipped: WebView2 exposes no history entries, so it
+  needs the DevTools protocol (`Page.getNavigationHistory`) plus a JSON parser.
+- WebView2 handles the mouse's side buttons over a page; over the chrome GPUI reports them as
+  `MouseButton::Navigate`.
+
+## Testing shortcuts without real input
+Posted messages cannot hold Ctrl/Alt/Shift, and scripts must not inject real input. Debug builds
+therefore read keystrokes from the file named by `VBROWSER_TEST_COMMANDS`
+(`crates/app/src/test_hook.rs`) and run them like page shortcuts. It covers what a command *does*,
+not whether the real key combination arrives. Release builds do not contain it.

@@ -22,10 +22,12 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
       combinations need a real keyboard.)_
 
 ### 3.2 Navigation commands
-- [ ] Back / Forward / Reload / Hard reload (`Reload` vs navigate with cache bypass — if no direct
+- [x] Back / Forward / Reload / Hard reload (`Reload` vs navigate with cache bypass — if no direct
       API, use `CallDevToolsProtocolMethod("Page.reload", {"ignoreCache":true})`), Stop.
-- [ ] Middle-click on Back/Forward → open in new tab (optional).
-- [ ] Mouse back/forward buttons (XButton1/2) on the page — WebView2 handles natively; verify.
+      _(Verified by `scripts/p3-smoke.ps1` against a local server: only Ctrl+F5 sends `no-cache`.)_
+- [ ] Middle-click on Back/Forward → open in new tab (optional). _(Skipped: see `notes/P3-findings.md`.)_
+- [x] Mouse back/forward buttons (XButton1/2) on the page — WebView2 handles natively; verify.
+      _(Back verified with a posted XButton1; the app handles the same buttons over the toolbar and tabs.)_
 
 ### 3.3 Zoom
 - [ ] Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel → `controller.put_ZoomFactor` in steps

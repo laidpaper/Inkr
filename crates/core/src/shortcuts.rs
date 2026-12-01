@@ -106,6 +106,13 @@ fn parse_stroke(stroke: &str) -> (bool, bool, bool, &str) {
 }
 
 impl ShortcutKey {
+    /// The command a keystroke of the table (`ctrl-shift-t`) is bound to.
+    pub fn from_stroke(stroke: &str) -> Option<Self> {
+        BINDINGS
+            .iter()
+            .find_map(|(key, strokes)| strokes.contains(&stroke).then_some(*key))
+    }
+
     /// The command bound to this key press, if any. Modifiers must match exactly, so AltGr
     /// (Ctrl+Alt) typing never triggers a Ctrl shortcut.
     pub fn from_key_press(press: KeyPress) -> Option<Self> {
@@ -210,6 +217,19 @@ mod tests {
                 "vk={vk:#x} mods={mods:?}"
             );
         }
+    }
+
+    #[test]
+    fn strokes_look_up_their_command() {
+        assert_eq!(
+            ShortcutKey::from_stroke("ctrl-shift-t"),
+            Some(ShortcutKey::ReopenTab)
+        );
+        assert_eq!(
+            ShortcutKey::from_stroke("alt-d"),
+            Some(ShortcutKey::FocusOmnibox)
+        );
+        assert_eq!(ShortcutKey::from_stroke("ctrl-c"), None);
     }
 
     #[test]
