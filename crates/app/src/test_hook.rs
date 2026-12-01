@@ -2,7 +2,8 @@
 //! tested by posting window messages (modifiers are read from the real keyboard), and the scripts
 //! must never inject real input. So when `VBROWSER_TEST_COMMANDS` names a file, each keystroke
 //! written to it (one per line, in the shortcut table's spelling, e.g. `ctrl-f`) runs exactly as
-//! if a focused page had forwarded it.
+//! if a focused page had forwarded it. A driven run also never resizes the window for fullscreen,
+//! which would cover the user's screen.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -13,6 +14,11 @@ use vbrowser_core::ShortcutKey;
 use crate::browser_window::BrowserWindow;
 
 const ENV: &str = "VBROWSER_TEST_COMMANDS";
+
+/// Whether a script is driving this run.
+pub fn active() -> bool {
+    std::env::var_os(ENV).is_some()
+}
 
 pub fn start(cx: &mut App) {
     let Some(path) = std::env::var_os(ENV).map(PathBuf::from) else {

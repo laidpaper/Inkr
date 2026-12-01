@@ -32,6 +32,10 @@ pub trait PageView {
     fn open_dev_tools(&self);
     /// Shows the print preview.
     fn print(&self);
+    /// Ends a page element's fullscreen, if there is one.
+    fn exit_fullscreen(&self);
+    /// Whether Escape in the page is reported as [`EngineEvent::EscapePressed`] and kept from it.
+    fn set_capture_escape(&self, capture: bool);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

@@ -122,6 +122,35 @@ try {
   Send-Key "ctrl-t"; Start-Sleep -Seconds 1
   Send-Key "ctrl-w"; Start-Sleep -Seconds 1
 
+  "--- 3.6 fullscreen (the window itself is left where it is in a driven run)"
+  Focus-Omnibox; TypeText "$base/video"; Enter
+  Check "the video page loads" (WaitTitle "^video 1264x695" 10)
+  Send-Key "f11"
+  Check "F11 hides the tab strip and toolbar: the page gets the whole window" (WaitTitle "^video 1264x791" 8)
+  Capture "p3-fullscreen"
+  Send-Key "f11"
+  Check "F11 again brings them back" (WaitTitle "^video 1264x695" 8)
+  Send-Key "f11"; WaitTitle "^video 1264x791" 8 | Out-Null
+  Escape-InPage
+  Check "Escape in the page leaves F11 fullscreen" (WaitTitle "^video 1264x695" 8)
+
+  Click 300 300 (Find-PageWindow)
+  Check "a page asking for element fullscreen gets the whole window" (WaitTitle "^video 1264x791" 8)
+  Escape-InPage
+  Check "Escape leaves it" (WaitTitle "^video 1264x695" 8)
+  Click 300 300 (Find-PageWindow)
+  WaitTitle "^video 1264x791" 8 | Out-Null
+  Send-Key "f11"
+  Check "F11 leaves element fullscreen too" (WaitTitle "^video 1264x695" 8)
+  Click 300 300 (Find-PageWindow)
+  Check "and the page can ask again" (WaitTitle "^video 1264x791" 8)
+  Send-Key "ctrl-t"; Start-Sleep -Seconds 1
+  Send-Key "ctrl-w"
+  Check "a new tab ends fullscreen, and the video page is back in its normal size" (WaitTitle "^video 1264x695" 8)
+  Send-Key "f11"; WaitTitle "^video 1264x791" 8 | Out-Null
+  Focus-Omnibox
+  Check "Ctrl+L brings the address bar back" (WaitTitle "^video 1264x695" 8)
+
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

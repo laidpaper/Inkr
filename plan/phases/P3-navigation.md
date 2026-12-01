@@ -50,9 +50,9 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 - [x] Ctrl+U → open new tab with `view-source:` + url (verify WebView2 allows it). _(It does; checked in a window capture.)_
 
 ### 3.6 Fullscreen
-- [ ] F11: GPUI window fullscreen toggle (`window.toggle_fullscreen()`), hide tab strip/toolbar;
-      content area fills window. Escape / F11 exits.
-- [ ] Page-requested fullscreen (`FullscreenChanged(true)`, e.g. YouTube) → same mode, restore on exit.
+- [x] F11: GPUI window fullscreen toggle (`window.toggle_fullscreen()`), hide tab strip/toolbar;
+      content area fills window. Escape / F11 exits. _(Chrome hiding, Escape and F11 verified by `scripts/p3-smoke.ps1`; the window actually filling the screen is to be checked by hand.)_
+- [x] Page-requested fullscreen (`FullscreenChanged(true)`, e.g. YouTube) → same mode, restore on exit. _(Verified with a local page; YouTube not tried.)_
 
 ### 3.7 Tab strip polish
 - [ ] Drag to reorder (not done in P1).

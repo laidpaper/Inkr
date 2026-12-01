@@ -86,3 +86,14 @@ not whether the real key combination arrives. Release builds do not contain it.
 ## Looking at the window without input
 `Capture` in `scripts/smoke-lib.ps1` uses `PrintWindow(PW_RENDERFULLCONTENT)`, which draws the
 off-screen window, page included, into a PNG. It reads only.
+
+## 3.6 Fullscreen
+- Rules are in `vbrowser_core::Fullscreen` (two reasons: F11 and a page element); the window leaves
+  fullscreen only when neither holds. A page's fullscreen ends when another tab becomes active;
+  Ctrl+L and new tab leave fullscreen because they need the address bar.
+- Escape in a focused page never reaches GPUI, so while fullscreen the active page is told to report
+  it (`set_capture_escape`) and keep it. As the plan asks, Escape also leaves F11 fullscreen
+  (Chrome keeps F11 until F11).
+- Leaving a page's element fullscreen from the app uses `document.exitFullscreen()`.
+- Driven (smoke) runs do not resize the window, so nothing covers the user's screen. The real
+  `window.toggle_fullscreen()` is therefore not covered by the script.

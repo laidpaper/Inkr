@@ -4,7 +4,7 @@
 //! (both are asynchronous) commands are queued and replayed in order once the page is ready.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
 
@@ -12,7 +12,7 @@ use futures::channel::mpsc::UnboundedSender;
 use vbrowser_core::{EngineEvent, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
-    Microsoft::Web::WebView2::Win32::*,
+    ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*,
 };
 use windows::{
     core::Interface,
@@ -57,6 +57,8 @@ struct Ready {
     bounds: Option<RectI32>,
     visible: Option<bool>,
     zoom: Option<f64>,
+    /// Read by the key handler.
+    capture_escape: Rc<Cell<bool>>,
 }
 
 impl Drop for Ready {
@@ -85,6 +87,8 @@ enum Cmd {
     StopFind,
     OpenDevTools,
     Print,
+    ExitFullscreen,
+    CaptureEscape(bool),
     Focus,
 }
 
@@ -98,6 +102,7 @@ impl Cmd {
                 | (Cmd::SetZoom(_), Cmd::SetZoom(_))
                 | (Cmd::Find(_) | Cmd::StopFind, Cmd::Find(_) | Cmd::StopFind)
                 | (Cmd::Focus, Cmd::Focus)
+                | (Cmd::CaptureEscape(_), Cmd::CaptureEscape(_))
         )
     }
 }
@@ -160,6 +165,10 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
                         }
                         ready.zoom = Some(*factor);
                     }
+                    Cmd::CaptureEscape(capture) => {
+                        ready.capture_escape.set(*capture);
+                        return;
+                    }
                     _ => {}
                 }
                 (
@@ -211,6 +220,12 @@ impl PageView for PageHandle {
     }
     fn print(&self) {
         self.send(Cmd::Print);
+    }
+    fn exit_fullscreen(&self) {
+        self.send(Cmd::ExitFullscreen);
+    }
+    fn set_capture_escape(&self, capture: bool) {
+        self.send(Cmd::CaptureEscape(capture));
     }
     fn set_bounds(&self, physical: RectI32) {
         self.send(Cmd::SetBounds(physical));
@@ -282,6 +297,17 @@ fn run(
             Cmd::Print => webview
                 .cast::<ICoreWebView2_16>()
                 .and_then(|w| w.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)),
+            Cmd::ExitFullscreen => webview.ExecuteScript(
+                &hstring("if (document.fullscreenElement) document.exitFullscreen();"),
+                &ExecuteScriptCompletedHandler::create(Box::new(|result, _| {
+                    if let Err(e) = result {
+                        tracing::warn!(error = %e, "leaving page fullscreen failed");
+                    }
+                    Ok(())
+                })),
+            ),
+            // Handled in `dispatch`; nothing to tell WebView2.
+            Cmd::CaptureEscape(_) => Ok(()),
             Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
         }
     };
@@ -374,6 +400,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         // Hidden below, before anything can show it.
         visible: Some(false),
         zoom: None,
+        capture_escape: Rc::new(Cell::new(false)),
     };
     let mut setup = || -> windows::core::Result<()> {
         // A new controller is visible by default; pages stay hidden until the app shows the
@@ -386,6 +413,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
             tab,
             &sender,
             &mut ready.tokens,
+            ready.capture_escape.clone(),
         )
     };
     if let Err(e) = setup() {

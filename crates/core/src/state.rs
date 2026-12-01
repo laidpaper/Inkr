@@ -193,6 +193,7 @@ impl BrowserState {
             | EngineEvent::CloseRequested
             | EngineEvent::FindResult { .. }
             | EngineEvent::FullscreenChanged(_)
+            | EngineEvent::EscapePressed
             | EngineEvent::PageFocused
             | EngineEvent::Shortcut(_)
             | EngineEvent::Failed(_) => {}

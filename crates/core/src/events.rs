@@ -47,6 +47,8 @@ pub enum EngineEvent {
         active: u32,
         total: u32,
     },
+    /// Escape was pressed in a page the app asked to report it (while fullscreen).
+    EscapePressed,
     /// A page element entered or left fullscreen.
     FullscreenChanged(bool),
     /// A browser or renderer process behind this page died; the page is unusable until reloaded.

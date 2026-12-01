@@ -130,3 +130,14 @@ function Capture($name, $window = $script:h) {
   $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bitmap.Dispose()
   Write-Host "        (capture: $path)"
 }
+
+# Escape pressed in the visible page (posted to each of its windows until the title changes).
+function Escape-InPage() {
+  $before = Title
+  foreach ($w in [W]::Children($script:h)) {
+    if (-not [W]::IsWindowVisible($w) -or [W]::ClassOf($w) -ne "Chrome_WidgetWin_1") { continue }
+    Press 0x1B 0x01 $w
+    Start-Sleep -Milliseconds 700
+    if ((Title) -ne $before) { return }
+  }
+}

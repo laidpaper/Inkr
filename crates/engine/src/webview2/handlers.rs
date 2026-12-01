@@ -2,7 +2,7 @@
 //! (never touches GPUI) and captures just the tab id and a sender clone, so there is no reference
 //! cycle with the page that owns the registration tokens.
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use futures::channel::mpsc::UnboundedSender;
 use vbrowser_core::{EngineEvent, KeyPress, ShortcutKey, TabEvent, TabId};
@@ -16,7 +16,9 @@ use webview2_com::{
 };
 use windows::{
     core::Interface,
-    Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT},
+    Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_MENU, VK_SHIFT,
+    },
 };
 
 use super::util::{read_bool, read_stream, read_string};
@@ -104,6 +106,7 @@ pub(super) fn register(
     tab: TabId,
     tx: &Tx,
     tokens: &mut Tokens,
+    capture_escape: Rc<Cell<bool>>,
 ) -> windows::core::Result<()> {
     // SAFETY (for every `unsafe` block below): handlers are ref-counted by COM; the interfaces
     // are live and used on their creating thread; tokens are removed in `Tokens::remove`.
@@ -341,11 +344,18 @@ pub(super) fn register(
         }
         let mut vk = 0u32;
         unsafe { args.VirtualKey(&mut vk)? };
+        let ctrl = is_down(VK_CONTROL);
+        let alt = is_down(VK_MENU);
+        if vk == u32::from(VK_ESCAPE.0) && capture_escape.get() && !ctrl && !alt {
+            unsafe { args.SetHandled(true)? };
+            send(&tx2, tab, EngineEvent::EscapePressed);
+            return Ok(());
+        }
         let press = KeyPress {
             vk,
-            ctrl: is_down(VK_CONTROL),
+            ctrl,
             shift: is_down(VK_SHIFT),
-            alt: is_down(VK_MENU),
+            alt,
         };
         let Some(key) = ShortcutKey::from_key_press(press).filter(|k| k.intercept_in_page()) else {
             return Ok(());
