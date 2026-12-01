@@ -8,7 +8,7 @@ use gpui::{
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
     url_input::{resolve, DEFAULT_SEARCH_TEMPLATE},
-    BrowserState, EngineEvent, RectI32, Tab, TabEvent, TabId, NEW_TAB_URL,
+    BrowserState, EngineEvent, RectI32, ShortcutKey, Tab, TabEvent, TabId, NEW_TAB_URL,
 };
 use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
@@ -18,7 +18,7 @@ use vbrowser_ui::{
     toolbar::Toolbar,
 };
 
-use crate::actions::*;
+use crate::{actions::*, keymap};
 
 pub struct BrowserWindow {
     state: BrowserState,
@@ -182,6 +182,7 @@ impl BrowserWindow {
             EngineEvent::Failed(message) => self.error = Some(message.into()),
             // The page took Win32 focus; drop GPUI focus from the omnibox to match.
             EngineEvent::PageFocused if is_active => window.focus(&self.focus_handle),
+            EngineEvent::Shortcut(key) if is_active => self.run_shortcut(key, window, cx),
             EngineEvent::FaviconChanged(png) => {
                 if png.is_empty() {
                     self.favicons.remove(&tab);
@@ -216,6 +217,16 @@ impl BrowserWindow {
             _ => {}
         }
         self.sync_chrome(window, cx);
+    }
+
+    /// A shortcut pressed while the page had focus: run the very action the keymap would. Actions
+    /// that need typing in the app (new tab, address bar) take Win32 focus back themselves.
+    fn run_shortcut(&mut self, key: ShortcutKey, window: &mut Window, cx: &mut Context<Self>) {
+        // Actions are dispatched from the focused element; the root is where the handlers are.
+        window.focus(&self.focus_handle);
+        if let Some(action) = keymap::action_for(key) {
+            window.dispatch_action(action, cx);
+        }
     }
 
     fn on_omnibox_event(

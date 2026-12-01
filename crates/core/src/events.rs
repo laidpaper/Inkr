@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::tab::TabId;
+use crate::{shortcuts::ShortcutKey, tab::TabId};
 
 /// An engine event together with the tab it belongs to. This is what travels over the engine ->
 /// UI channel; events for a tab that no longer exists are ignored by the receiver.
@@ -45,6 +45,9 @@ pub enum EngineEvent {
     ProcessFailed {
         kind: String,
     },
+    /// A browser shortcut was pressed while the page had keyboard focus. The engine kept it from
+    /// the page; the app carries it out.
+    Shortcut(ShortcutKey),
     /// The page (the WebView2 child window) received keyboard focus, so GPUI no longer has it.
     PageFocused,
     /// The engine could not start (e.g. WebView2 runtime missing). The page is absent.

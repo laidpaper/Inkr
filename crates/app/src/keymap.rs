@@ -1,7 +1,8 @@
-//! Builds GPUI key bindings from `core`'s shortcut table, so the keymap and (from P3) the
-//! engine's page-focused shortcut interception cannot drift apart.
+//! Maps `core`'s shortcut table onto GPUI actions. The same mapping serves both routes: the GPUI
+//! keymap (when the app has keyboard focus) and shortcuts the engine forwards from a focused page,
+//! so the two cannot drift apart.
 
-use gpui::{App, KeyBinding};
+use gpui::{Action, App, DummyKeyboardMapper, KeyBinding};
 use vbrowser_core::{ShortcutKey, SHORTCUT_BINDINGS};
 
 use crate::actions as a;
@@ -10,44 +11,48 @@ pub fn bind(cx: &mut App) {
     cx.bind_keys(bindings());
 }
 
-/// One `KeyBinding` per (command, keystroke). Commands whose behavior lands in a later phase
-/// (zoom, find, devtools, new window — P3) are in the table but not bound yet, so their keys
-/// are not swallowed.
+/// One `KeyBinding` per (command, keystroke) for every command that has an action.
 pub fn bindings() -> Vec<KeyBinding> {
     let mut out = Vec::new();
     for (key, strokes) in SHORTCUT_BINDINGS {
         for stroke in *strokes {
-            if let Some(binding) = binding(*key, stroke) {
-                out.push(binding);
+            let Some(action) = action_for(*key) else {
+                continue;
+            };
+            match KeyBinding::load(stroke, action, None, false, None, &DummyKeyboardMapper) {
+                Ok(binding) => out.push(binding),
+                Err(e) => tracing::error!(%stroke, error = %e, "unparsable shortcut"),
             }
         }
     }
     out
 }
 
-fn binding(key: ShortcutKey, s: &str) -> Option<KeyBinding> {
+/// The action that carries out `key`. `None` for commands whose behavior lands in a later task
+/// (zoom, find, DevTools, new window), which are not bound so their keys are not swallowed.
+pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
     use ShortcutKey as K;
     Some(match key {
-        K::NewTab => KeyBinding::new(s, a::NewTab, None),
-        K::CloseTab => KeyBinding::new(s, a::CloseTab, None),
-        K::ReopenTab => KeyBinding::new(s, a::ReopenTab, None),
-        K::FocusOmnibox => KeyBinding::new(s, a::FocusOmnibox, None),
-        K::NextTab => KeyBinding::new(s, a::NextTab, None),
-        K::PrevTab => KeyBinding::new(s, a::PrevTab, None),
-        K::LastTab => KeyBinding::new(s, a::LastTab, None),
-        K::SelectTab(1) => KeyBinding::new(s, a::SelectTab1, None),
-        K::SelectTab(2) => KeyBinding::new(s, a::SelectTab2, None),
-        K::SelectTab(3) => KeyBinding::new(s, a::SelectTab3, None),
-        K::SelectTab(4) => KeyBinding::new(s, a::SelectTab4, None),
-        K::SelectTab(5) => KeyBinding::new(s, a::SelectTab5, None),
-        K::SelectTab(6) => KeyBinding::new(s, a::SelectTab6, None),
-        K::SelectTab(7) => KeyBinding::new(s, a::SelectTab7, None),
-        K::SelectTab(8) => KeyBinding::new(s, a::SelectTab8, None),
-        // P1 has no hard-reload distinction; both reload.
-        K::Reload | K::HardReload => KeyBinding::new(s, a::Reload, None),
-        K::Back => KeyBinding::new(s, a::GoBack, None),
-        K::Forward => KeyBinding::new(s, a::GoForward, None),
-        K::Fullscreen => KeyBinding::new(s, a::ToggleFullscreen, None),
+        K::NewTab => Box::new(a::NewTab),
+        K::CloseTab => Box::new(a::CloseTab),
+        K::ReopenTab => Box::new(a::ReopenTab),
+        K::FocusOmnibox => Box::new(a::FocusOmnibox),
+        K::NextTab => Box::new(a::NextTab),
+        K::PrevTab => Box::new(a::PrevTab),
+        K::LastTab => Box::new(a::LastTab),
+        K::SelectTab(1) => Box::new(a::SelectTab1),
+        K::SelectTab(2) => Box::new(a::SelectTab2),
+        K::SelectTab(3) => Box::new(a::SelectTab3),
+        K::SelectTab(4) => Box::new(a::SelectTab4),
+        K::SelectTab(5) => Box::new(a::SelectTab5),
+        K::SelectTab(6) => Box::new(a::SelectTab6),
+        K::SelectTab(7) => Box::new(a::SelectTab7),
+        K::SelectTab(8) => Box::new(a::SelectTab8),
+        // No hard-reload distinction in the app yet; both reload.
+        K::Reload | K::HardReload => Box::new(a::Reload),
+        K::Back => Box::new(a::GoBack),
+        K::Forward => Box::new(a::GoForward),
+        K::Fullscreen => Box::new(a::ToggleFullscreen),
         K::SelectTab(_)
         | K::ZoomIn
         | K::ZoomOut
@@ -62,11 +67,24 @@ fn binding(key: ShortcutKey, s: &str) -> Option<KeyBinding> {
 mod tests {
     use super::*;
 
-    /// `KeyBinding::new` panics on an unparsable keystroke, so building them all is the check.
     #[test]
-    fn every_bound_keystroke_parses() {
-        let all = bindings();
-        // 19 commands bound with 1-3 strokes each; guard against the table silently emptying.
-        assert!(all.len() >= 25, "only {} bindings", all.len());
+    fn every_keystroke_of_a_command_with_an_action_is_bound() {
+        let expected: usize = SHORTCUT_BINDINGS
+            .iter()
+            .filter(|(key, _)| action_for(*key).is_some())
+            .map(|(_, strokes)| strokes.len())
+            .sum();
+        assert!(expected > 0);
+        assert_eq!(bindings().len(), expected, "a keystroke failed to parse");
+    }
+
+    /// The engine takes these keys away from the page, so the app must be able to run them.
+    #[test]
+    fn everything_intercepted_in_a_page_has_an_action() {
+        for (key, _) in SHORTCUT_BINDINGS {
+            if key.intercept_in_page() {
+                assert!(action_for(*key).is_some(), "{key:?} would be swallowed");
+            }
+        }
     }
 }

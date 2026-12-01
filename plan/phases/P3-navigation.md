@@ -8,14 +8,18 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 ## Tasks
 
 ### 3.1 Accelerator interception
-- [ ] Register `ICoreWebView2Controller::AcceleratorKeyPressed` per page.
-- [ ] On `KEY_DOWN` / `SYSTEM_KEY_DOWN`: read virtual key + modifiers (`GetKeyState(VK_CONTROL/VK_SHIFT/VK_MENU)`),
+- [x] Register `ICoreWebView2Controller::AcceleratorKeyPressed` per page.
+- [x] On `KEY_DOWN` / `SYSTEM_KEY_DOWN`: read virtual key + modifiers (`GetKeyState(VK_CONTROL/VK_SHIFT/VK_MENU)`),
       look up in `core::shortcuts` table. If matched: `put_Handled(true)`, emit
       `EngineEvent::Shortcut(key)`. Ignore auto-repeat for tab open/close (check
-      `PhysicalKeyStatus.WasKeyDown`).
-- [ ] App maps `Shortcut(key)` → dispatches the same GPUI action as the keymap
+      `PhysicalKeyStatus.WasKeyDown`). _(Only commands the app must carry out are intercepted —
+      `ShortcutKey::intercept_in_page`; reload/back/forward/zoom/find stay native. See
+      `notes/P3-findings.md`.)_
+- [x] App maps `Shortcut(key)` → dispatches the same GPUI action as the keymap
       (`window.dispatch_action(action.boxed_clone(), cx)`), so there is one code path.
 - [ ] Ctrl+L from a focused page: focus moves to GPUI window and omnibox, text selected.
+      _(The path is verified with F6, the same command, by `scripts/shortcut-smoke.ps1`; Ctrl
+      combinations need a real keyboard.)_
 
 ### 3.2 Navigation commands
 - [ ] Back / Forward / Reload / Hard reload (`Reload` vs navigate with cache bypass — if no direct

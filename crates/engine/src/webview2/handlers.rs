@@ -5,16 +5,19 @@
 use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedSender;
-use vbrowser_core::{EngineEvent, TabEvent, TabId};
+use vbrowser_core::{EngineEvent, KeyPress, ShortcutKey, TabEvent, TabId};
 use webview2_com::{
-    ContainsFullScreenElementChangedEventHandler, DocumentTitleChangedEventHandler,
-    FaviconChangedEventHandler, FocusChangedEventHandler, GetFaviconCompletedHandler,
-    HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
+    AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler,
+    DocumentTitleChangedEventHandler, FaviconChangedEventHandler, FocusChangedEventHandler,
+    GetFaviconCompletedHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
     WindowCloseRequestedEventHandler,
 };
-use windows::core::Interface;
+use windows::{
+    core::Interface,
+    Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT},
+};
 
 use super::util::{read_bool, read_stream, read_string};
 
@@ -44,7 +47,14 @@ enum Kind {
 pub(super) struct Tokens {
     webview: Vec<(Kind, i64)>,
     got_focus: Option<i64>,
+    accelerator: Option<i64>,
     favicon: Option<i64>,
+}
+
+/// Whether `key` is held down, as of the keyboard message being handled.
+fn is_down(key: VIRTUAL_KEY) -> bool {
+    // SAFETY: plain FFI call with no pointers. The high bit of the result means "down".
+    unsafe { GetKeyState(i32::from(key.0)) < 0 }
 }
 
 impl Tokens {
@@ -74,6 +84,9 @@ impl Tokens {
             }
             if let Some(token) = self.got_focus {
                 let _ = controller.remove_GotFocus(token);
+            }
+            if let Some(token) = self.accelerator {
+                let _ = controller.remove_AcceleratorKeyPressed(token);
             }
         }
     }
@@ -305,6 +318,48 @@ pub(super) fn register(
         }
         Err(_) => tracing::info!("WebView2 runtime too old for favicons (ICoreWebView2_15)"),
     }
+
+    // Keys pressed while the page has focus never reach GPUI, so the app's shortcuts are caught
+    // here, kept from the page, and forwarded.
+    let tx2 = tx.clone();
+    let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND(-1);
+        // SAFETY (the `args` calls below): `args` is live for this callback and every
+        // out-parameter outlives its call.
+        unsafe { args.KeyEventKind(&mut kind)? };
+        if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+            && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+        {
+            return Ok(());
+        }
+        let mut vk = 0u32;
+        unsafe { args.VirtualKey(&mut vk)? };
+        let press = KeyPress {
+            vk,
+            ctrl: is_down(VK_CONTROL),
+            shift: is_down(VK_SHIFT),
+            alt: is_down(VK_MENU),
+        };
+        let Some(key) = ShortcutKey::from_key_press(press).filter(|k| k.intercept_in_page()) else {
+            return Ok(());
+        };
+        unsafe { args.SetHandled(true)? };
+        let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+        unsafe { args.PhysicalKeyStatus(&mut status)? };
+        // Auto-repeat of a held key: still kept from the page, but not run again.
+        if status.WasKeyDown.as_bool() && key.ignores_repeat() {
+            return Ok(());
+        }
+        tracing::debug!(?tab, ?key, "page shortcut");
+        send(&tx2, tab, EngineEvent::Shortcut(key));
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token)? };
+    tokens.accelerator = Some(token);
 
     let tx2 = tx.clone();
     let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {

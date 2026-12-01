@@ -186,6 +186,7 @@ impl BrowserState {
             | EngineEvent::CloseRequested
             | EngineEvent::FullscreenChanged(_)
             | EngineEvent::PageFocused
+            | EngineEvent::Shortcut(_)
             | EngineEvent::Failed(_) => {}
         }
     }
