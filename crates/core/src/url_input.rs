@@ -58,6 +58,16 @@ fn has_known_scheme(text: &str) -> bool {
         || lower.starts_with("file:")
         || lower.starts_with("about:")
         || lower.starts_with("edge:")
+        || lower.starts_with("view-source:")
+}
+
+/// The address that shows the source of `url`, for pages that have one.
+pub fn view_source_url(url: &str) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "file:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+        .then(|| format!("view-source:{url}"))
 }
 
 /// `Some("http" | "https")` if `text` (no whitespace) looks like `host[:port][/path…]`.
@@ -139,6 +149,24 @@ mod tests {
     use super::*;
 
     const T: &str = DEFAULT_SEARCH_TEMPLATE;
+
+    #[test]
+    fn view_source_only_for_pages_with_a_source() {
+        for (url, expected) in [
+            ("https://a.test/x", Some("view-source:https://a.test/x")),
+            ("HTTP://a.test", Some("view-source:HTTP://a.test")),
+            ("file:///C:/a.html", Some("view-source:file:///C:/a.html")),
+            ("about:blank", None),
+            ("view-source:https://a.test", None),
+            ("", None),
+        ] {
+            assert_eq!(view_source_url(url).as_deref(), expected, "{url:?}");
+        }
+        assert_eq!(
+            resolve("view-source:https://a.test", DEFAULT_SEARCH_TEMPLATE),
+            "view-source:https://a.test"
+        );
+    }
 
     #[test]
     fn resolve_table() {

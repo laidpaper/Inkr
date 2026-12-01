@@ -45,9 +45,9 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 - [x] Enter = next, Shift+Enter = prev, Escape = close and return focus to page. _(Enter and Escape verified by `scripts/p3-smoke.ps1`; Shift+Enter needs a real keyboard.)_
 
 ### 3.5 DevTools, print, view source
-- [ ] F12 / Ctrl+Shift+I → `OpenDevToolsWindow()`.
-- [ ] Ctrl+P → `ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)` (ICoreWebView2_16).
-- [ ] Ctrl+U → open new tab with `view-source:` + url (verify WebView2 allows it).
+- [x] F12 / Ctrl+Shift+I → `OpenDevToolsWindow()`. _(Built; opening the window was not tried, it appears on screen.)_
+- [x] Ctrl+P → `ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)` (ICoreWebView2_16). _(Print preview checked in a window capture.)_
+- [x] Ctrl+U → open new tab with `view-source:` + url (verify WebView2 allows it). _(It does; checked in a window capture.)_
 
 ### 3.6 Fullscreen
 - [ ] F11: GPUI window fullscreen toggle (`window.toggle_fullscreen()`), hide tab strip/toolbar;

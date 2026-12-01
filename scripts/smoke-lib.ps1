@@ -6,6 +6,9 @@ Add-Type @"
 using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices;
 public class W {
   public delegate bool Cb(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x,int y,int w,int hh,uint f);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
@@ -112,3 +115,18 @@ function ReadLog() {
 }
 function LogCount($pattern) { return [regex]::Matches((ReadLog), $pattern).Count }
 function WaitLog($pattern, $seconds = 5) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { if ((ReadLog) -match $pattern) { return $true }; Start-Sleep -Milliseconds 200 }; return $false }
+
+# A picture of the window, taken by asking it to draw itself (works off-screen; read-only).
+function Capture($name, $window = $script:h) {
+  Add-Type -AssemblyName System.Drawing
+  $r = New-Object W+Rect
+  [W]::GetWindowRect($window, [ref]$r) | Out-Null
+  $bitmap = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  $dc = $graphics.GetHdc()
+  [W]::PrintWindow($window, $dc, 2) | Out-Null   # PW_RENDERFULLCONTENT
+  $graphics.ReleaseHdc($dc); $graphics.Dispose()
+  $path = Join-Path $OutDir "$name.png"
+  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bitmap.Dispose()
+  Write-Host "        (capture: $path)"
+}

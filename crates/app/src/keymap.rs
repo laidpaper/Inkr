@@ -56,8 +56,11 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::ZoomOut => Box::new(a::ZoomOut),
         K::ZoomReset => Box::new(a::ZoomReset),
         K::Find => Box::new(a::Find),
+        K::DevTools => Box::new(a::OpenDevTools),
+        K::Print => Box::new(a::Print),
+        K::ViewSource => Box::new(a::ViewSource),
         K::Fullscreen => Box::new(a::ToggleFullscreen),
-        K::SelectTab(_) | K::DevTools | K::NewWindow => return None,
+        K::SelectTab(_) | K::NewWindow => return None,
     })
 }
 

@@ -157,7 +157,13 @@ impl BrowserState {
             return;
         };
         match event {
-            EngineEvent::UrlChanged(url) => tab.url.clone_from(url),
+            // For a "view-source:" page the engine reports the address without the prefix; keep
+            // ours, so the address bar and reopen-closed-tab stay on the source view.
+            EngineEvent::UrlChanged(url) => {
+                if tab.url.strip_prefix("view-source:") != Some(url.as_str()) {
+                    tab.url.clone_from(url);
+                }
+            }
             EngineEvent::TitleChanged(title) => tab.title.clone_from(title),
             EngineEvent::LoadingChanged { loading, .. } => {
                 tab.loading = *loading;
@@ -473,6 +479,19 @@ mod tests {
             s.tab(ids[1]).map(|t| t.url.as_str()),
             Some("https://new.test/x")
         );
+    }
+
+    #[test]
+    fn a_source_view_keeps_its_prefix() {
+        let mut s = BrowserState::new();
+        let id = s.open_tab("view-source:https://a.test/", None);
+        let report = |url: &str| EngineEvent::UrlChanged(url.into());
+        s.apply(id, &report("https://a.test/"));
+        let url = |s: &BrowserState| s.tab(id).map(|t| t.url.clone()).unwrap_or_default();
+        assert_eq!(url(&s), "view-source:https://a.test/");
+        // Going somewhere else replaces it.
+        s.apply(id, &report("https://b.test/"));
+        assert_eq!(url(&s), "https://b.test/");
     }
 
     #[test]

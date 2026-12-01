@@ -23,6 +23,8 @@ pub enum ShortcutKey {
     ZoomReset,
     Find,
     DevTools,
+    Print,
+    ViewSource,
     Fullscreen,
     NewWindow,
 }
@@ -52,7 +54,9 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::ZoomOut, &["ctrl--"]),
     (ShortcutKey::ZoomReset, &["ctrl-0"]),
     (ShortcutKey::Find, &["ctrl-f"]),
-    (ShortcutKey::DevTools, &["f12"]),
+    (ShortcutKey::DevTools, &["f12", "ctrl-shift-i"]),
+    (ShortcutKey::Print, &["ctrl-p"]),
+    (ShortcutKey::ViewSource, &["ctrl-u"]),
     (ShortcutKey::Fullscreen, &["f11"]),
     (ShortcutKey::NewWindow, &["ctrl-n"]),
 ];
@@ -134,8 +138,9 @@ impl ShortcutKey {
     /// Whether the engine takes this command away from a focused page and hands it to the app.
     ///
     /// Only commands the *app* must carry out. Reload, hard reload, back and forward are left to
-    /// WebView2, which applies them to the focused page itself; DevTools and new window stay
-    /// native until the app implements them.
+    /// WebView2, which applies them to the focused page itself, as it does DevTools and printing.
+    /// New window stays
+    /// native until the app implements it.
     pub fn intercept_in_page(self) -> bool {
         use ShortcutKey as K;
         matches!(
@@ -152,6 +157,7 @@ impl ShortcutKey {
                 | K::ZoomOut
                 | K::ZoomReset
                 | K::Find
+                | K::ViewSource
                 | K::Fullscreen
         )
     }
@@ -160,7 +166,10 @@ impl ShortcutKey {
     /// tab).
     pub fn ignores_repeat(self) -> bool {
         use ShortcutKey as K;
-        matches!(self, K::NewTab | K::CloseTab | K::ReopenTab | K::Fullscreen)
+        matches!(
+            self,
+            K::NewTab | K::CloseTab | K::ReopenTab | K::ViewSource | K::Fullscreen
+        )
     }
 }
 
@@ -270,7 +279,7 @@ mod tests {
         ] {
             assert!(key.intercept_in_page(), "{key:?}");
         }
-        for key in [K::Reload, K::HardReload, K::Back, K::DevTools] {
+        for key in [K::Reload, K::HardReload, K::Back, K::DevTools, K::Print] {
             assert!(!key.intercept_in_page(), "{key:?}");
         }
         assert!(K::CloseTab.ignores_repeat() && !K::NextTab.ignores_repeat());

@@ -13,7 +13,7 @@ use gpui::{
 };
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
-    url_input::{resolve, DEFAULT_SEARCH_TEMPLATE},
+    url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
     zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, RectI32, ShortcutKey, Tab,
     TabEvent, TabId, DEFAULT_ZOOM, NEW_TAB_URL,
 };
@@ -482,6 +482,18 @@ impl BrowserWindow {
         }
     }
 
+    /// Ctrl+U: the active page's source in a new tab next to it.
+    fn view_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.state.active_tab() else {
+            return;
+        };
+        if let Some(url) = view_source_url(&tab.url) {
+            let after = tab.id;
+            self.state.open_tab(&url, Some(after));
+            self.after_tab_change(window, cx);
+        }
+    }
+
     /// Runs `op` on the active page, if there is one.
     fn with_active_page(&self, op: impl FnOnce(&PageHandle)) {
         if let Some(page) = self.active_page() {
@@ -716,6 +728,11 @@ impl Render for BrowserWindow {
                 this.set_active_zoom(|_| DEFAULT_ZOOM, window, cx)
             }))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenDevTools, _, _| {
+                this.with_active_page(|p| p.open_dev_tools())
+            }))
+            .on_action(cx.listener(|this, _: &Print, _, _| this.with_active_page(|p| p.print())))
+            .on_action(cx.listener(|this, _: &ViewSource, window, cx| this.view_source(window, cx)))
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| {
                 window.toggle_fullscreen();
             }));

@@ -27,6 +27,9 @@ gpui::actions!(
         ZoomOut,
         ZoomReset,
         Find,
+        OpenDevTools,
+        Print,
+        ViewSource,
         ToggleFullscreen,
     ]
 );

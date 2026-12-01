@@ -28,6 +28,10 @@ pub trait PageView {
     fn find_step(&self, forward: bool);
     /// Ends the search and removes the highlights.
     fn stop_find(&self);
+    /// Opens the developer tools in their own window.
+    fn open_dev_tools(&self);
+    /// Shows the print preview.
+    fn print(&self);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

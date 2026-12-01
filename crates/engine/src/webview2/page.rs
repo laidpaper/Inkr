@@ -14,7 +14,10 @@ use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
     Microsoft::Web::WebView2::Win32::*,
 };
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::{
+    core::Interface,
+    Win32::Foundation::{HWND, RECT},
+};
 
 use super::{
     find::Finder,
@@ -80,6 +83,8 @@ enum Cmd {
     Find(String),
     FindStep { forward: bool },
     StopFind,
+    OpenDevTools,
+    Print,
     Focus,
 }
 
@@ -201,6 +206,12 @@ impl PageView for PageHandle {
     fn stop_find(&self) {
         self.send(Cmd::StopFind);
     }
+    fn open_dev_tools(&self) {
+        self.send(Cmd::OpenDevTools);
+    }
+    fn print(&self) {
+        self.send(Cmd::Print);
+    }
     fn set_bounds(&self, physical: RectI32) {
         self.send(Cmd::SetBounds(physical));
     }
@@ -267,6 +278,10 @@ fn run(
             Cmd::Find(term) => with_finder(&|f| f.start(term)),
             Cmd::FindStep { forward } => with_finder(&|f| f.step(*forward)),
             Cmd::StopFind => with_finder(&|f| f.stop()),
+            Cmd::OpenDevTools => webview.OpenDevToolsWindow(),
+            Cmd::Print => webview
+                .cast::<ICoreWebView2_16>()
+                .and_then(|w| w.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)),
             Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
         }
     };

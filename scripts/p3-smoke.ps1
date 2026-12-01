@@ -104,6 +104,24 @@ try {
   Focus-Omnibox; TypeText "$base/two"; Enter
   Check "navigating away closes the bar" (WaitTitle "^two 1264x695" 10)
 
+  "--- 3.5 print and view source"
+  # (DevTools opens its own visible window, so it is left to be checked by hand.)
+  Focus-Omnibox; TypeText "$base/one"; Enter
+  WaitTitle "^one 1264x695" 10 | Out-Null
+  Send-Key "ctrl-u"
+  Check "Ctrl+U opens the source in a new tab" (WaitTitle "^view-source:" 10)
+  Start-Sleep -Seconds 2
+  Capture "p3-view-source"
+  Send-Key "ctrl-w"
+  Check "closing it returns to the page" (WaitTitle "^one 1264x695" 8)
+  Send-Key "ctrl-p"
+  Start-Sleep -Seconds 4
+  Capture "p3-print"
+  Check "Ctrl+P is accepted" (-not ((ReadLog) -match "page command failed"))
+  # A second tab is unaffected by the print preview in the first.
+  Send-Key "ctrl-t"; Start-Sleep -Seconds 1
+  Send-Key "ctrl-w"; Start-Sleep -Seconds 1
+
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

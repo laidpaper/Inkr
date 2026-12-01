@@ -76,3 +76,13 @@ not whether the real key combination arrives. Release builds do not contain it.
 - Clicking the bar's buttons must `prevent_default`, or the focusable root takes the input's focus.
 - Shift+Enter is not bound by gpui-component's input; the bar binds it in its own key context.
 - The bar belongs to one tab: switching, closing or navigating that tab closes it.
+
+## 3.5 DevTools, print, view source
+- WebView2 accepts `view-source:` navigations but reports the page's `Source` without the prefix;
+  `BrowserState::apply` keeps the prefixed address for such a tab.
+- Ctrl+U is taken from the page. F12, Ctrl+Shift+I and Ctrl+P work natively in a focused page, so
+  they stay with it; the app's versions run when the chrome has focus.
+
+## Looking at the window without input
+`Capture` in `scripts/smoke-lib.ps1` uses `PrintWindow(PW_RENDERFULLCONTENT)`, which draws the
+off-screen window, page included, into a PNG. It reads only.
