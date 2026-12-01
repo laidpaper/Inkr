@@ -1,4 +1,10 @@
-use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use futures::{channel::mpsc, StreamExt};
 use gpui::{
@@ -13,6 +19,7 @@ use vbrowser_core::{
 };
 use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
+    find_bar::{FindBar, FindBarEvent},
     omnibox::{Omnibox, OmniboxEvent},
     tab_strip::{Callback, TabCallback, TabItem, TabStrip},
     theme::{self, type_scale, PaletteExt as _},
@@ -20,6 +27,10 @@ use vbrowser_ui::{
 };
 
 use crate::{actions::*, keymap};
+
+/// A page that takes the keyboard this soon after a search started did so because of the search,
+/// not because the user clicked it.
+const FOCUS_AFTER_SEARCH: Duration = Duration::from_millis(500);
 
 pub struct BrowserWindow {
     state: BrowserState,
@@ -34,6 +45,11 @@ pub struct BrowserWindow {
     /// Set when the engine could not start; shown in place of the page.
     error: Option<SharedString>,
     omnibox: Entity<Omnibox>,
+    find_bar: Entity<FindBar>,
+    /// The tab the find bar is searching; the bar is shown while this is set.
+    finding: Option<TabId>,
+    /// When the last search was started (see `FOCUS_AFTER_SEARCH`).
+    searched_at: Option<Instant>,
     /// Root focus target, so keyboard shortcuts work when nothing else in the chrome has focus.
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -44,6 +60,7 @@ impl BrowserWindow {
         theme::apply(window, cx);
 
         let omnibox = cx.new(|cx| Omnibox::new(window, cx));
+        let find_bar = cx.new(|cx| FindBar::new(window, cx));
         let focus_handle = cx.focus_handle();
 
         let mut state = BrowserState::new();
@@ -76,6 +93,7 @@ impl BrowserWindow {
 
         let subscriptions = vec![
             cx.subscribe_in(&omnibox, window, Self::on_omnibox_event),
+            cx.subscribe_in(&find_bar, window, Self::on_find_event),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
             // The window-control circles turn grey while the window is in the background.
             cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -98,6 +116,9 @@ impl BrowserWindow {
             favicons: HashMap::new(),
             error,
             omnibox,
+            find_bar,
+            finding: None,
+            searched_at: None,
             focus_handle,
             _subscriptions: subscriptions,
         };
@@ -157,9 +178,11 @@ impl BrowserWindow {
         self.state.active.and_then(|id| self.pages.get(&id))
     }
 
-    /// Gives the active page keyboard focus, unless the omnibox is being used (e.g. a new tab).
+    /// Gives the active page keyboard focus, unless the omnibox or the find bar is being used.
     fn focus_active_page(&self, window: &Window, cx: &App) {
-        if self.omnibox.read(cx).is_focused(window, cx) {
+        if self.omnibox.read(cx).is_focused(window, cx)
+            || self.find_bar.read(cx).is_focused(window, cx)
+        {
             return;
         }
         if let Some(page) = self.active_page() {
@@ -181,6 +204,12 @@ impl BrowserWindow {
 
         match event {
             EngineEvent::Failed(message) => self.error = Some(message.into()),
+            // Replacing a running search moves the keyboard to the page by itself: take it back.
+            EngineEvent::PageFocused if is_active && self.search_took_focus(window, cx) => {
+                if let Some(engine) = &self.engine {
+                    engine.release_focus();
+                }
+            }
             // The page took Win32 focus; drop GPUI focus from the omnibox to match.
             EngineEvent::PageFocused if is_active => window.focus(&self.focus_handle),
             EngineEvent::Shortcut(key) if is_active => self.run_shortcut(key, window, cx),
@@ -210,6 +239,11 @@ impl BrowserWindow {
             }
             // A crash hides the page (the crash UI shows instead); a new navigation shows it again.
             EngineEvent::ProcessFailed { .. } | EngineEvent::LoadingChanged { .. } => {
+                // The search belongs to the page that is going away.
+                let leaving = !matches!(event, EngineEvent::LoadingChanged { loading: false, .. });
+                if leaving && self.finding == Some(tab) {
+                    self.close_find(window, cx);
+                }
                 self.apply_visibility();
             }
             // Zoom chosen in the page (Ctrl+wheel) lasts only until the next navigation unless
@@ -218,6 +252,11 @@ impl BrowserWindow {
                 if let Some(page) = self.pages.get(&tab) {
                     page.set_zoom(factor);
                 }
+            }
+            EngineEvent::FindResult { active, total } if self.finding == Some(tab) => {
+                self.find_bar.update(cx, |bar, cx| {
+                    bar.set_result(Some((active, total)), cx);
+                });
             }
             EngineEvent::FullscreenChanged(on) => {
                 tracing::debug!(?tab, on, "page fullscreen changed (handled in P3)");
@@ -262,6 +301,90 @@ impl BrowserWindow {
                 self.focus_active_page(window, cx);
             }
             OmniboxEvent::Focused => {
+                if let Some(engine) = &self.engine {
+                    engine.release_focus();
+                }
+            }
+        }
+    }
+
+    // ---- find in page -----------------------------------------------------------------------
+
+    /// Ctrl+F: shows the bar for the active page (searching again for any text left in it).
+    fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.state.active else {
+            return;
+        };
+        if self.finding != Some(tab) {
+            self.finding = Some(tab);
+            let term = self.find_bar.read(cx).text(cx);
+            self.search(&term, cx);
+        }
+        self.find_bar
+            .update(cx, |bar, cx| bar.focus_and_select(window, cx));
+        cx.notify();
+    }
+
+    /// Hides the bar, removes the highlights and gives the page the keyboard back.
+    fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.finding.take() else {
+            return;
+        };
+        if let Some(page) = self.pages.get(&tab) {
+            page.stop_find();
+        }
+        self.find_bar.update(cx, |bar, cx| bar.set_result(None, cx));
+        if self.find_bar.read(cx).is_focused(window, cx) {
+            window.focus(&self.focus_handle);
+            self.focus_active_page(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn search_took_focus(&self, window: &Window, cx: &App) -> bool {
+        self.finding.is_some()
+            && self.find_bar.read(cx).is_focused(window, cx)
+            && self
+                .searched_at
+                .is_some_and(|at| at.elapsed() < FOCUS_AFTER_SEARCH)
+    }
+
+    /// Searches the page the bar belongs to for `term`; an empty term clears the search.
+    fn search(&mut self, term: &str, cx: &mut Context<Self>) {
+        let Some(page) = self.finding.and_then(|tab| self.pages.get(&tab)) else {
+            return;
+        };
+        if term.is_empty() {
+            page.stop_find();
+            self.find_bar.update(cx, |bar, cx| bar.set_result(None, cx));
+        } else {
+            page.find(term);
+            self.searched_at = Some(Instant::now());
+        }
+    }
+
+    fn on_find_event(
+        &mut self,
+        _bar: &Entity<FindBar>,
+        event: &FindBarEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = self.finding.and_then(|tab| self.pages.get(&tab));
+        match event {
+            FindBarEvent::Changed(term) => self.search(term, cx),
+            FindBarEvent::Next => {
+                if let Some(page) = page {
+                    page.find_step(true);
+                }
+            }
+            FindBarEvent::Previous => {
+                if let Some(page) = page {
+                    page.find_step(false);
+                }
+            }
+            FindBarEvent::Close => self.close_find(window, cx),
+            FindBarEvent::Focused => {
                 if let Some(engine) = &self.engine {
                     engine.release_focus();
                 }
@@ -314,6 +437,9 @@ impl BrowserWindow {
 
     /// After the model changed which tabs exist or which is active.
     fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.finding != self.state.active {
+            self.close_find(window, cx);
+        }
         self.reconcile_pages();
         self.focus_active_page(window, cx);
         self.sync_chrome(window, cx);
@@ -332,6 +458,7 @@ impl BrowserWindow {
     }
 
     fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_find(window, cx);
         let after = self.state.active;
         self.state.open_tab(NEW_TAB_URL, after);
         self.reconcile_pages();
@@ -588,6 +715,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &ZoomReset, window, cx| {
                 this.set_active_zoom(|_| DEFAULT_ZOOM, window, cx)
             }))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| {
                 window.toggle_fullscreen();
             }));
@@ -617,6 +745,8 @@ impl Render for BrowserWindow {
             .text_size(px(type_scale::UI_M))
             .child(tab_strip)
             .child(toolbar)
+            // Above the page, never over it: the content area shrinks (ADR-004).
+            .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
     }
 }

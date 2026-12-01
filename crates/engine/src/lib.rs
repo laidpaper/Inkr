@@ -21,6 +21,13 @@ pub trait PageView {
     fn stop(&self);
     /// Sets the zoom factor (`1.0` = 100%). It stays across navigations.
     fn set_zoom(&self, factor: f64);
+    /// Searches the page for `term`, highlighting matches; results arrive as
+    /// [`EngineEvent::FindResult`].
+    fn find(&self, term: &str);
+    /// Moves to the next or previous match of the running search.
+    fn find_step(&self, forward: bool);
+    /// Ends the search and removes the highlights.
+    fn stop_find(&self);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

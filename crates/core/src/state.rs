@@ -185,6 +185,7 @@ impl BrowserState {
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::CloseRequested
+            | EngineEvent::FindResult { .. }
             | EngineEvent::FullscreenChanged(_)
             | EngineEvent::PageFocused
             | EngineEvent::Shortcut(_)

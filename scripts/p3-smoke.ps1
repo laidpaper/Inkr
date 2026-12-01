@@ -79,6 +79,31 @@ try {
   Send-Key "ctrl-0"
   Check "Ctrl+0 resets to 100%" (WaitTitle " 1264x" 8)
 
+  "--- 3.4 find in page"
+  Focus-Omnibox; TypeText "$base/find"; Enter
+  Check "the haystack page loads" (WaitTitle "^find 1264x695" 10)
+  Send-Key "ctrl-f"
+  Check "Ctrl+F opens a bar that pushes the page down by 44px" (WaitTitle "^find 1264x651" 8)
+  TypeText "needle"
+  Check "typing searches: 7 matches, the first highlighted" (WaitLog "find result tab=TabId\(0\) active=1 total=7" 8)
+  Enter
+  Check "Enter goes to the next match" (WaitLog "find result tab=TabId\(0\) active=2 total=7" 5)
+  $n = LogCount "active=1 total=7"
+  Click 1174 118   # the previous-match button
+  Start-Sleep -Milliseconds 500
+  Check "the up button goes back one" ((LogCount "active=1 total=7") -gt $n)
+  TypeText "zzz"
+  Check "text that is not there: 0 matches" (WaitLog "total=0" 8)
+  Escape
+  Check "Escape closes the bar and the page gets its height back" (WaitTitle "^find 1264x695" 8)
+  Send-Key "ctrl-f"
+  Check "the bar opens again" (WaitTitle "^find 1264x651" 8)
+  Click 1238 118   # the close button
+  Check "the close button closes it" (WaitTitle "^find 1264x695" 8)
+  Send-Key "ctrl-f"; WaitTitle "^find 1264x651" 8 | Out-Null
+  Focus-Omnibox; TypeText "$base/two"; Enter
+  Check "navigating away closes the bar" (WaitTitle "^two 1264x695" 10)
+
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

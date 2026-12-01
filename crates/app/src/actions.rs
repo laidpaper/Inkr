@@ -26,6 +26,7 @@ gpui::actions!(
         ZoomIn,
         ZoomOut,
         ZoomReset,
+        Find,
         ToggleFullscreen,
     ]
 );

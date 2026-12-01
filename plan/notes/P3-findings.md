@@ -62,3 +62,17 @@ not whether the real key combination arrives. Release builds do not contain it.
   `focus_and_select` now selects itself. The same path covers a window that was not in front.
 - Two `Invalid window handle` errors are logged while the window closes (GPUI teardown; present in
   the P2 logs too). Not investigated.
+
+## 3.4 Find in page
+- Uses the **native** API: `ICoreWebView2_28::Find`, options from
+  `ICoreWebView2Environment15::CreateFindOptions`, WebView2's own dialog suppressed (verified on
+  runtime 158). The `window.find()` fallback was **not** written: the evergreen runtime has the API;
+  on an older one the bar opens but finds nothing (a warning is logged).
+- `ActiveMatchIndex` counts from 1; -1 means none.
+- **Replacing a running search moves keyboard focus to the page** (only the second and later
+  `Start`s; `FindNext` does not). It blurred the input after two typed characters. A page-focus
+  event within 500 ms of a search, while the find input has focus, is answered by taking Win32 focus
+  back and leaving GPUI focus alone. A real click on the page in that half second is bounced once.
+- Clicking the bar's buttons must `prevent_default`, or the focusable root takes the input's focus.
+- Shift+Enter is not bound by gpui-component's input; the bar binds it in its own key context.
+- The bar belongs to one tab: switching, closing or navigating that tab closes it.

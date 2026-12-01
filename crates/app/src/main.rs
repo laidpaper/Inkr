@@ -57,6 +57,7 @@ fn main() {
             gpui_component::init(cx);
             vbrowser_ui::fonts::load(cx);
             vbrowser_ui::theme::init(cx);
+            vbrowser_ui::find_bar::init(cx);
             keymap::bind(cx);
             #[cfg(debug_assertions)]
             test_hook::start(cx);

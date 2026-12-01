@@ -21,6 +21,8 @@ pub mod metrics {
     pub const TOOLBAR_BUTTON: f32 = 34.0;
     pub const OMNIBOX_HEIGHT: f32 = 38.0;
     pub const NEW_TAB_BUTTON: f32 = 30.0;
+    /// Bars below the toolbar (find, permission, download).
+    pub const BAR_HEIGHT: f32 = 44.0;
     pub const TAB_CLOSE_BUTTON: f32 = 22.0;
 
     pub const RADIUS_SM: f32 = 6.0;

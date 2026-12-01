@@ -134,7 +134,7 @@ impl ShortcutKey {
     /// Whether the engine takes this command away from a focused page and hands it to the app.
     ///
     /// Only commands the *app* must carry out. Reload, hard reload, back and forward are left to
-    /// WebView2, which applies them to the focused page itself; find, DevTools and new window stay
+    /// WebView2, which applies them to the focused page itself; DevTools and new window stay
     /// native until the app implements them.
     pub fn intercept_in_page(self) -> bool {
         use ShortcutKey as K;
@@ -151,6 +151,7 @@ impl ShortcutKey {
                 | K::ZoomIn
                 | K::ZoomOut
                 | K::ZoomReset
+                | K::Find
                 | K::Fullscreen
         )
     }
@@ -269,7 +270,7 @@ mod tests {
         ] {
             assert!(key.intercept_in_page(), "{key:?}");
         }
-        for key in [K::Reload, K::HardReload, K::Back, K::Find, K::DevTools] {
+        for key in [K::Reload, K::HardReload, K::Back, K::DevTools] {
             assert!(!key.intercept_in_page(), "{key:?}");
         }
         assert!(K::CloseTab.ignores_repeat() && !K::NextTab.ignores_repeat());

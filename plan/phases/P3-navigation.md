@@ -37,12 +37,12 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 - [x] Per-site zoom persistence → P5 (leave a TODO). _(TODO in `crates/core/src/zoom.rs`.)_
 
 ### 3.4 Find in page
-- [ ] Find bar in GPUI **above the content area** (shrinks content; no overlay):
+- [x] Find bar in GPUI **above the content area** (shrinks content; no overlay):
       input, match count "3/17", prev/next, close.
-- [ ] Prefer the native WebView2 Find API (`ICoreWebView2Find`/`ICoreWebView2_28`) if present in
+- [x] Prefer the native WebView2 Find API (`ICoreWebView2Find`/`ICoreWebView2_28`) if present in
       the pinned bindings + installed runtime; else fallback: inject JS using `window.find()`
-      and a small highlighter script. Record which one in notes.
-- [ ] Enter = next, Shift+Enter = prev, Escape = close and return focus to page.
+      and a small highlighter script. Record which one in notes. _(Native API; no JavaScript fallback.)_
+- [x] Enter = next, Shift+Enter = prev, Escape = close and return focus to page. _(Enter and Escape verified by `scripts/p3-smoke.ps1`; Shift+Enter needs a real keyboard.)_
 
 ### 3.5 DevTools, print, view source
 - [ ] F12 / Ctrl+Shift+I → `OpenDevToolsWindow()`.

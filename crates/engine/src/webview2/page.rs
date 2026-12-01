@@ -17,6 +17,7 @@ use webview2_com::{
 use windows::Win32::Foundation::{HWND, RECT};
 
 use super::{
+    find::Finder,
     handlers::{self, Tokens},
     util::hstring,
 };
@@ -47,6 +48,8 @@ struct Ready {
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
     tokens: Tokens,
+    /// `None` on a runtime without the native find API.
+    finder: Option<Rc<Finder>>,
     /// What was last applied, so per-frame repeats of the same rectangle cost nothing.
     bounds: Option<RectI32>,
     visible: Option<bool>,
@@ -55,6 +58,7 @@ struct Ready {
 
 impl Drop for Ready {
     fn drop(&mut self) {
+        self.finder = None;
         self.tokens.remove(&self.controller, &self.webview);
         // SAFETY: the controller is live and used on its creating thread; a failure only means
         // the page is already gone.
@@ -73,6 +77,9 @@ enum Cmd {
     SetBounds(RectI32),
     SetVisible(bool),
     SetZoom(f64),
+    Find(String),
+    FindStep { forward: bool },
+    StopFind,
     Focus,
 }
 
@@ -84,6 +91,7 @@ impl Cmd {
             (Cmd::SetBounds(_), Cmd::SetBounds(_))
                 | (Cmd::SetVisible(_), Cmd::SetVisible(_))
                 | (Cmd::SetZoom(_), Cmd::SetZoom(_))
+                | (Cmd::Find(_) | Cmd::StopFind, Cmd::Find(_) | Cmd::StopFind)
                 | (Cmd::Focus, Cmd::Focus)
         )
     }
@@ -116,7 +124,7 @@ impl PageHandle {
 
 /// Runs `cmd` now if the page is ready, queues it if not, drops it if the page is closed.
 fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
-    let (controller, webview) = {
+    let (controller, webview, finder) = {
         let mut inner = page.borrow_mut();
         match &mut inner.state {
             State::Pending(queue) => {
@@ -149,13 +157,17 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
                     }
                     _ => {}
                 }
-                (ready.controller.clone(), ready.webview.clone())
+                (
+                    ready.controller.clone(),
+                    ready.webview.clone(),
+                    ready.finder.clone(),
+                )
             }
             State::Closed => return,
         }
     };
     // The borrow is released: COM calls may call back into event handlers.
-    run(&controller, &webview, cmd);
+    run(&controller, &webview, finder.as_deref(), cmd);
 }
 
 impl PageView for PageHandle {
@@ -179,6 +191,15 @@ impl PageView for PageHandle {
     }
     fn set_zoom(&self, factor: f64) {
         self.send(Cmd::SetZoom(factor));
+    }
+    fn find(&self, term: &str) {
+        self.send(Cmd::Find(term.to_owned()));
+    }
+    fn find_step(&self, forward: bool) {
+        self.send(Cmd::FindStep { forward });
+    }
+    fn stop_find(&self) {
+        self.send(Cmd::StopFind);
     }
     fn set_bounds(&self, physical: RectI32) {
         self.send(Cmd::SetBounds(physical));
@@ -206,7 +227,20 @@ fn to_rect(r: RectI32) -> RECT {
     }
 }
 
-fn run(controller: &ICoreWebView2Controller, webview: &ICoreWebView2, cmd: Cmd) {
+fn run(
+    controller: &ICoreWebView2Controller,
+    webview: &ICoreWebView2,
+    finder: Option<&Finder>,
+    cmd: Cmd,
+) {
+    // Find has its own object; without it (old runtime) these commands do nothing.
+    let with_finder = |op: &dyn Fn(&Finder) -> windows::core::Result<()>| match finder {
+        Some(finder) => op(finder),
+        None => {
+            tracing::warn!("find in page needs a newer WebView2 runtime");
+            Ok(())
+        }
+    };
     // SAFETY: both interfaces are live COM objects used on the thread that created them; `url`
     // (an HSTRING temporary) outlives the call.
     let result = unsafe {
@@ -230,6 +264,9 @@ fn run(controller: &ICoreWebView2Controller, webview: &ICoreWebView2, cmd: Cmd) 
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
             Cmd::SetVisible(v) => controller.SetIsVisible(*v),
             Cmd::SetZoom(factor) => controller.SetZoomFactor(*factor),
+            Cmd::Find(term) => with_finder(&|f| f.start(term)),
+            Cmd::FindStep { forward } => with_finder(&|f| f.step(*forward)),
+            Cmd::StopFind => with_finder(&|f| f.stop()),
             Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
         }
     };
@@ -317,6 +354,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         controller,
         webview,
         tokens: Tokens::default(),
+        finder: None,
         bounds: None,
         // Hidden below, before anything can show it.
         visible: Some(false),
@@ -339,6 +377,10 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         drop(ready);
         fail(weak, format!("Could not set up the web view: {e}"));
         return;
+    }
+    match Finder::new(&ready.webview, tab, &sender) {
+        Ok(finder) => ready.finder = Some(Rc::new(finder)),
+        Err(e) => tracing::info!(error = %e, "native find is not available"),
     }
 
     let queued = {

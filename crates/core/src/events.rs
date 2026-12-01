@@ -41,6 +41,12 @@ pub enum EngineEvent {
     CloseRequested,
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).
     ZoomChanged(f64),
+    /// Progress of a find-in-page search: the highlighted match (counting from 1, 0 for none) and
+    /// the number of matches.
+    FindResult {
+        active: u32,
+        total: u32,
+    },
     /// A page element entered or left fullscreen.
     FullscreenChanged(bool),
     /// A browser or renderer process behind this page died; the page is unusable until reloaded.
