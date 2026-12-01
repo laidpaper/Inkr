@@ -39,7 +39,7 @@ A fast, lightweight desktop browser for Windows.
 | PD — Visual design ("Paper & Ink") | [phases/PD-visual-design.md](phases/PD-visual-design.md) | ✅ Done (closed 2026-11-27 at the user's request). Unverified: live light/dark switch, 125/150% scale, mockup side-by-side — see `notes/P1-findings.md` |
 | P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | ✅ Done (closed 2026-11-27 at the user's request). Unverified: live light/dark switch, 125/150% scale, snap-layout popup, hand-test of window drag/resize. Tab drag-reorder moved to P3 |
 | P2 — Multi-tab engine | [phases/P2-multi-tab-engine.md](phases/P2-multi-tab-engine.md) | ✅ Done (closed 2026-12-01 at the user's request; smoke-tested with `scripts/tabs-smoke.ps1`). Unverified: Ctrl+Shift+T and a real link click by hand — see `phases/P2-multi-tab-engine.md` |
-| P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | 🟨 In progress; 3.1 done (Ctrl combinations to be checked by hand) |
+| P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | 🟨 All tasks built and smoke-tested (`scripts/p3-smoke.ps1`, `scripts/windows-smoke.ps1`); open: the hand checks under Acceptance in the phase file |
 | P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | ⬜ Not started |
 | P5 — History, bookmarks, sessions | [phases/P5-data.md](phases/P5-data.md) | ⬜ Not started |
 | P6 — Privacy, ad-block, profiles | [phases/P6-privacy.md](phases/P6-privacy.md) | ⬜ Not started |

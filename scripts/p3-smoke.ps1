@@ -65,23 +65,22 @@ try {
   Click 1182 70   # the zoom badge at the right end of the address bar
   Check "clicking the badge resets to 100%" (WaitTitle "^one 1264x" 8)
 
-  # Ctrl+wheel inside the page: the engine reports the change, the app adopts it.
+  # Ctrl+wheel inside the page: the engine reports the change, the app adopts it. A *posted* wheel
+  # lands zero, one or two steps from run to run, so only "it zoomed in, and that level stayed" is
+  # checked.
   $render = Find-PageWindow
   $before = LogCount "zoom changed"
-  # A posted wheel is now and then ignored by the page, so try a few times.
   foreach ($try in 1..3) {
     Hover 500 300 $render
     [W]::PostMessage($render, 0x20A, [IntPtr]((120 -shl 16) -bor 0x0008), (Pack 5800 500)) | Out-Null
     Start-Sleep -Seconds 2
-    if ((Title) -match "^one 1149x") { break }
+    if ((LogCount "zoom changed") -gt $before) { break }
   }
-  $zoomed = WaitTitle "^one 1149x" 8
-  Check "Ctrl+wheel in the page zooms it" $zoomed
-  if ($zoomed) {
-    Check "the app hears about it" ((LogCount "zoom changed") -gt $before)
-    Focus-Omnibox; TypeText "$base/two"; Enter
-    Check "a wheel zoom also stays after navigating" (WaitTitle "^two 1149x" 10)
-  }
+  Check "Ctrl+wheel in the page zooms it, and the app hears about it" ((LogCount "zoom changed") -gt $before)
+  $width = if ((Title) -match "^one (\d+)x") { [int]$Matches[1] } else { 0 }
+  Check "the page got narrower in CSS pixels ($width)" ($width -gt 0 -and $width -lt 1264)
+  Focus-Omnibox; TypeText "$base/two"; Enter
+  Check "a wheel zoom also stays after navigating" (WaitTitle "^two ${width}x" 10)
   Send-Key "ctrl-0"
   Check "Ctrl+0 resets to 100%" (WaitTitle " 1264x" 8)
 
@@ -94,6 +93,7 @@ try {
   Check "typing searches: 7 matches, the first highlighted" (WaitLog "find result tab=TabId\(0\) active=1 total=7" 8)
   Enter
   Check "Enter goes to the next match" (WaitLog "find result tab=TabId\(0\) active=2 total=7" 5)
+  Capture "p3-find"
   $n = LogCount "active=1 total=7"
   Click 1174 118   # the previous-match button
   Start-Sleep -Milliseconds 500

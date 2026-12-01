@@ -54,8 +54,9 @@ not whether the real key combination arrives. Release builds do not contain it.
 - `ZoomFactorChanged` was only seen for user zooming, not for `put_ZoomFactor`; the app updates its
   own state when it zooms and does not rely on the event.
 - Zoom keys are now taken from the page, so there is one code path. Zoom is per tab until P5.
-- Verified: keys, badge click, Ctrl+wheel (posted to the page window), persistence across
-  navigation.
+- Verified: keys, badge click and persistence across navigation. A Ctrl+wheel *posted* to the page
+  window lands zero, one or two steps from run to run (an artifact of posting it), so the script
+  only checks that it zooms in and that the level stays; try real Ctrl+wheel by hand.
 
 ## Found while testing
 - Ctrl+L while the address bar already had focus did not select its text (no focus event follows);

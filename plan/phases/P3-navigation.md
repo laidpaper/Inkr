@@ -79,10 +79,14 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 ## Acceptance
 - [ ] With the cursor in a page text field: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+Tab, F5, Alt+Left all
       work; normal typing/copy/paste in the page is unaffected (Ctrl+C/V/A/Z not intercepted).
+      _(By hand: real key combinations. Unit tests check that C/V/A/Z are not in the table.)_
 - [ ] Zoom keys + Ctrl+wheel stay in sync with the badge.
+      _(Keys verified by the smoke test. Ctrl+wheel only with a posted message: try it by hand.)_
 - [ ] Find in page highlights and steps through matches on a long article.
+      _(Verified on a short local page; try a long one, where the view must scroll to the match.)_
 - [ ] YouTube fullscreen enters and exits cleanly; F11 works.
-- [ ] Two windows, tabs in each, no cross-talk of events.
+      _(By hand. Verified with a local page, without resizing the window.)_
+- [x] Two windows, tabs in each, no cross-talk of events. _(`scripts/windows-smoke.ps1`.)_
 
 ## Pitfalls
 - Never intercept clipboard/editing shortcuts (Ctrl+C/X/V/A/Z/Y) — pages rely on them.

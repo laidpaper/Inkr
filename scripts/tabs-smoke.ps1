@@ -5,7 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\tabs-smoke.ps1
 #
-# Needs a debug build, network access, and no other V-Browser running. Tab and button positions
+# Needs a debug build and network access. Tab and button positions
 # mirror crates/ui (tab width 232, "+" after the last tab, toolbar buttons); update if that changes.
 # Cannot prove (needs a real keyboard/mouse): Ctrl+T/Ctrl+Shift+T, a *real* click on a
 # target=_blank link, the cursor/focus feel.
@@ -115,7 +115,8 @@ Capture "1b_four_tabs"
 "--- crash one renderer (this app's profile only)"
 $renderers = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match '--type=renderer' -and $_.CommandLine -match 'VBrowser' }
 "  renderer processes of this app: $(@($renderers).Count)"
-$victim = $renderers | Select-Object -First 1
+# The newest one belongs to this run, whatever else is using the profile.
+$victim = $renderers | Sort-Object CreationDate -Descending | Select-Object -First 1
 if ($victim) { Stop-Process -Id $victim.ProcessId -Force; Start-Sleep -Seconds 3 }
 $logText = ReadLog
 $crashed = @([regex]::Matches($logText, "page process failed[^\r\n]*tab=TabId\((\d+)\)") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
@@ -151,10 +152,10 @@ $ignored = [regex]::Matches($logText, "ignoring event for a closed tab").Count
 
 "--- opening many tabs quickly"
 # Four tabs are open: "+" is after the last of them. From five tabs on they share the strip, so the
-# "+" button then stays at the same x (1161).
+# "+" button then stays at the same x (1121: the strip keeps room for dragging the window).
 $before = [regex]::Matches((ReadLog), "page ready").Count
 foreach ($i in 1..12) {
-  $x = if ($i -eq 1) { PlusX 4 } else { 1161 }
+  $x = if ($i -eq 1) { PlusX 4 } else { 1121 }
   foreach ($j in 1..2) { [T]::PostMessage($h, 0x200, [IntPtr]0, (Pack $x 26)) | Out-Null }
   Start-Sleep -Milliseconds 60
   [T]::PostMessage($h, 0x201, [IntPtr]1, (Pack $x 26)) | Out-Null
@@ -175,7 +176,8 @@ Capture "4_many_tabs"
 $p.WaitForExit(15000) | Out-Null
 Check "the app exited on its own after WM_CLOSE" $p.HasExited
 Start-Sleep -Seconds 6
-$left = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'VBrowser' })
+# Only processes started during this run count (another instance may share the profile).
+$left = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'VBrowser' -and $_.CreationDate -ge $p.StartTime })
 Check "no WebView2 processes of this profile are left running" ($left.Count -eq 0)
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 "--- $fail failure(s); captures and log in $OutDir"

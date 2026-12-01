@@ -540,7 +540,7 @@ impl Render for BrowserWindow {
             }),
             on_reload: Self::callback(&view, |this, _, _| this.reload_or_stop()),
             on_stop: Self::callback(&view, |this, _, _| this.reload_or_stop()),
-            // The app menu is a popup window (ADR-004); it arrives with P3.
+            // The app menu will be a popup window (ADR-004); no phase task covers it yet.
             on_menu: Rc::new(|_: &mut Window, _: &mut App| {}),
         };
 
