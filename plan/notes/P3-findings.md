@@ -97,3 +97,30 @@ off-screen window, page included, into a PNG. It reads only.
 - Leaving a page's element fullscreen from the app uses `document.exitFullscreen()`.
 - Driven (smoke) runs do not resize the window, so nothing covers the user's screen. The real
   `window.toggle_fullscreen()` is therefore not covered by the script.
+
+## 3.7 Tab strip
+- **Drag:** GPUI `on_drag` / `on_drag_move` with an empty drag view. The tab moves live to wherever
+  the pointer is, so nothing has to be drawn over the page. The dragged tab becomes active. Pinned
+  and unpinned tabs stay in their own groups.
+- **Overflow:** a tracked horizontal scroll; the active tab is scrolled into view when it or the tab
+  count changes; the mouse wheel reaches the others. 40 px of strip stay free for dragging the
+  window. The *container* of the tabs blocks the drag region, not each tab: a blocking tab also
+  hides the wheel from the scrolling container, and `block_mouse_except_scroll` would let the title
+  bar's hit test see through.
+- **Menu:** `ui::context_menu` in a `WindowKind::PopUp` window, placed from the window's real client
+  origin (`EngineHost::client_origin`) and kept on its display. It closes on Escape, on a choice and
+  when it loses activation. Differences from the spec: square corners and no shadow (GPUI's popup
+  window is opaque with DirectComposition off).
+- **Pinned tabs** follow Chrome: Ctrl+W, middle click and the menu close them; "Close others" and
+  "to the right" spare them.
+- **Audio:** `ICoreWebView2_8`. The speaker toggles mute; on a pinned tab it replaces the icon.
+- The ADR-004 helper is `BrowserWindow::open_tab_menu`; make it generic when a second popup arrives.
+- GPUI logs `window not found` / `file not found` at ERROR level when a popup window closes. It is
+  harmless; the smoke check counts only the app's own errors.
+
+## 3.8 Page context menu
+- `ContextMenuRequested` (`ICoreWebView2_11`): on a link, WebView2's "Open link in new window" item
+  (name `openLinkInNewWindow`), which only ever produced a tab, is replaced by "Open link in new
+  tab", which opens in the background next to the current tab.
+- Driven debug runs select the new item with `SetSelectedCommandId` + `Handled` instead of showing
+  the menu.

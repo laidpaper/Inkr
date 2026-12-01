@@ -43,17 +43,129 @@ impl BrowserState {
         self.tabs.iter().position(|t| t.id == id)
     }
 
-    /// Opens a tab and makes it active. It goes right after `after` if that tab exists,
-    /// otherwise at the end.
-    pub fn open_tab(&mut self, url: &str, after: Option<TabId>) -> TabId {
+    /// How many tabs are pinned. They always come first.
+    pub fn pinned_count(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+
+    /// The nearest position to `index` where a tab of this kind may go, in a strip that does not
+    /// currently contain it: pinned tabs among the pinned ones, others after them.
+    fn slot_for(&self, pinned: bool, index: usize) -> usize {
+        let boundary = self.pinned_count();
+        if pinned {
+            index.min(boundary)
+        } else {
+            index.clamp(boundary, self.tabs.len())
+        }
+    }
+
+    fn next_tab_id(&mut self) -> TabId {
         let id = TabId(self.next_id);
         self.next_id += 1;
+        id
+    }
+
+    /// Opens a tab and makes it active. It goes right after `after` if that tab exists,
+    /// otherwise at the end, but never among the pinned tabs.
+    pub fn open_tab(&mut self, url: &str, after: Option<TabId>) -> TabId {
+        let id = self.next_tab_id();
         let at = after
             .and_then(|a| self.index_of(a))
             .map_or(self.tabs.len(), |i| i + 1);
+        let at = self.slot_for(false, at);
         self.tabs.insert(at, Tab::new(id, url.to_owned()));
         self.active = Some(id);
         id
+    }
+
+    /// Opens a tab behind the current one: after its `opener` and the tabs already opened from
+    /// it, so several links keep their order. The active tab does not change.
+    pub fn open_background(&mut self, url: &str, opener: TabId) -> TabId {
+        let id = self.next_tab_id();
+        let at = self.index_of(opener).map_or(self.tabs.len(), |index| {
+            let siblings = self.tabs[index + 1..]
+                .iter()
+                .take_while(|t| t.opener == Some(opener))
+                .count();
+            index + 1 + siblings
+        });
+        let at = self.slot_for(false, at);
+        let mut tab = Tab::new(id, url.to_owned());
+        tab.opener = Some(opener);
+        self.tabs.insert(at, tab);
+        id
+    }
+
+    /// Opens a copy of a tab right after it (pinned if it is) and makes the copy active.
+    pub fn duplicate(&mut self, id: TabId) -> Option<TabId> {
+        let index = self.index_of(id)?;
+        let original = &self.tabs[index];
+        let (url, title, pinned) = (
+            original.url.clone(),
+            original.title.clone(),
+            original.pinned,
+        );
+        let new = self.next_tab_id();
+        let mut tab = Tab::new(new, url);
+        tab.title = title;
+        tab.pinned = pinned;
+        self.tabs.insert(index + 1, tab);
+        self.active = Some(new);
+        Some(new)
+    }
+
+    /// Pins a tab (to the end of the pinned group) or unpins it (to the start of the others).
+    /// Returns false if nothing changed.
+    pub fn set_pinned(&mut self, id: TabId, pinned: bool) -> bool {
+        let Some(index) = self.index_of(id) else {
+            return false;
+        };
+        if self.tabs[index].pinned == pinned {
+            return false;
+        }
+        let mut tab = self.tabs.remove(index);
+        tab.pinned = pinned;
+        // The boundary between the groups is where both kinds of newcomer go.
+        let at = self.pinned_count();
+        self.tabs.insert(at, tab);
+        true
+    }
+
+    /// The unpinned tabs that "Close other tabs" would close.
+    pub fn others_of(&self, id: TabId) -> Vec<TabId> {
+        self.tabs
+            .iter()
+            .filter(|t| t.id != id && !t.pinned)
+            .map(|t| t.id)
+            .collect()
+    }
+
+    /// The unpinned tabs that "Close tabs to the right" would close.
+    pub fn right_of(&self, id: TabId) -> Vec<TabId> {
+        let Some(index) = self.index_of(id) else {
+            return Vec::new();
+        };
+        self.tabs[index + 1..]
+            .iter()
+            .filter(|t| !t.pinned)
+            .map(|t| t.id)
+            .collect()
+    }
+
+    /// Closes several tabs at once, keeping `keep` open and making it active if the active tab was
+    /// among them. Closed right to left, so reopening them one by one restores the order.
+    pub fn close_many(&mut self, ids: &[TabId], keep: TabId) {
+        if self.index_of(keep).is_none() {
+            return;
+        }
+        if self.active.is_some_and(|a| ids.contains(&a)) {
+            self.activate(keep);
+        }
+        for &id in ids.iter().rev() {
+            if id != keep {
+                self.close_tab(id);
+            }
+        }
     }
 
     /// Closes a tab and returns the tab that is active afterwards.
@@ -69,6 +181,7 @@ impl BrowserState {
             self.closed_stack.push(ClosedTab {
                 url: closed.url,
                 title: closed.title,
+                pinned: closed.pinned,
                 index,
             });
             if self.closed_stack.len() > CLOSED_STACK_LIMIT {
@@ -128,24 +241,27 @@ impl BrowserState {
         self.activate_index(self.tabs.len().checked_sub(1)?)
     }
 
-    /// Moves a tab to `to_index` (clamped to the last position). Returns false if unknown.
+    /// Moves a tab to `to_index`, clamped to its own group (pinned or not). Returns whether the
+    /// order changed.
     pub fn move_tab(&mut self, id: TabId, to_index: usize) -> bool {
         let Some(from) = self.index_of(id) else {
             return false;
         };
         let tab = self.tabs.remove(from);
-        self.tabs.insert(to_index.min(self.tabs.len()), tab);
-        true
+        let to = self.slot_for(tab.pinned, to_index);
+        self.tabs.insert(to, tab);
+        to != from
     }
 
     /// Reopens the most recently closed tab at its old position and activates it.
     pub fn reopen_closed(&mut self) -> Option<TabId> {
         let closed = self.closed_stack.pop()?;
-        let id = TabId(self.next_id);
-        self.next_id += 1;
+        let id = self.next_tab_id();
         let mut tab = Tab::new(id, closed.url);
         tab.title = closed.title;
-        self.tabs.insert(closed.index.min(self.tabs.len()), tab);
+        tab.pinned = closed.pinned;
+        let at = self.slot_for(closed.pinned, closed.index);
+        self.tabs.insert(at, tab);
         self.active = Some(id);
         Some(id)
     }
@@ -187,10 +303,13 @@ impl BrowserState {
                 tab.crashed = true;
                 tab.loading = false;
             }
+            EngineEvent::AudibleChanged(audible) => tab.audible = *audible,
+            EngineEvent::MutedChanged(muted) => tab.muted = *muted,
             EngineEvent::ZoomChanged(factor) => tab.zoom = *factor,
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::CloseRequested
+            | EngineEvent::OpenLinkInNewTab(_)
             | EngineEvent::FindResult { .. }
             | EngineEvent::FullscreenChanged(_)
             | EngineEvent::EscapePressed
@@ -365,7 +484,11 @@ mod tests {
         ];
         for (from, to, expected) in cases {
             let (mut s, ids) = with_tabs(3);
-            assert!(s.move_tab(ids[from], to));
+            assert_eq!(
+                s.move_tab(ids[from], to),
+                expected != "abc",
+                "{from} -> {to}"
+            );
             let got: String = s
                 .tabs
                 .iter()
@@ -375,6 +498,133 @@ mod tests {
         }
         let (mut s, _) = with_tabs(2);
         assert!(!s.move_tab(TabId(999), 0));
+    }
+
+    /// The tabs as letters, pinned ones in capitals.
+    fn strip(s: &BrowserState) -> String {
+        s.tabs
+            .iter()
+            .map(|t| {
+                let c = t.url.chars().nth(8).unwrap_or('?');
+                if t.pinned {
+                    c.to_ascii_uppercase()
+                } else {
+                    c
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pinning_moves_a_tab_to_the_boundary() {
+        // (pin in this order, then unpin these, expected strip)
+        let cases: [(&[usize], &[usize], &str); 5] = [
+            (&[2], &[], "Cabd"),
+            (&[2, 0], &[], "CAbd"),
+            (&[0], &[0], "abcd"),
+            (&[1, 3], &[1], "Dbac"),
+            (&[1, 1], &[], "Bacd"),
+        ];
+        for (pin, unpin, expected) in cases {
+            let (mut s, ids) = with_tabs(4);
+            for &i in pin {
+                s.set_pinned(ids[i], true);
+            }
+            for &i in unpin {
+                s.set_pinned(ids[i], false);
+            }
+            assert_eq!(strip(&s), expected, "pin {pin:?} unpin {unpin:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_moves_across_the_pinned_boundary() {
+        let (mut s, ids) = with_tabs(4);
+        s.set_pinned(ids[0], true);
+        s.set_pinned(ids[1], true);
+        assert!(!s.move_tab(ids[2], 0), "already first of the unpinned");
+        assert!(s.move_tab(ids[3], 0));
+        assert_eq!(strip(&s), "ABdc");
+        assert!(s.move_tab(ids[0], 3));
+        assert_eq!(strip(&s), "BAdc");
+        // A new tab asked for after a pinned one goes after all of them.
+        s.open_tab("https://n.test", Some(ids[1]));
+        assert_eq!(strip(&s), "BAndc");
+    }
+
+    #[test]
+    fn reopening_a_pinned_tab_pins_it_again_among_the_pinned() {
+        let (mut s, ids) = with_tabs(4);
+        s.set_pinned(ids[0], true);
+        s.set_pinned(ids[1], true);
+        s.close_tab(ids[1]);
+        s.reopen_closed();
+        assert_eq!(strip(&s), "ABcd");
+        // An unpinned tab remembered at position 0 cannot return among the pinned.
+        let (mut s, ids) = with_tabs(3);
+        s.close_tab(ids[0]);
+        s.set_pinned(ids[2], true);
+        s.reopen_closed();
+        assert_eq!(strip(&s), "Cab");
+    }
+
+    #[test]
+    fn background_tabs_queue_up_after_their_opener() {
+        let (mut s, ids) = with_tabs(3);
+        s.activate(ids[0]);
+        s.open_background("https://x.test", ids[0]);
+        s.open_background("https://y.test", ids[0]);
+        assert_eq!(strip(&s), "axybc");
+        assert_eq!(s.active, Some(ids[0]), "stays where you were");
+        // From a pinned tab: after the pinned group.
+        s.set_pinned(ids[0], true);
+        s.set_pinned(ids[1], true);
+        s.open_background("https://z.test", ids[0]);
+        assert_eq!(strip(&s), "ABzxyc");
+    }
+
+    #[test]
+    fn duplicate_goes_next_to_the_original() {
+        let (mut s, ids) = with_tabs(3);
+        s.set_pinned(ids[0], true);
+        s.tab_mut(ids[1]).expect("tab").title = "Bee".into();
+        let copy = s.duplicate(ids[1]).expect("copy");
+        assert_eq!(strip(&s), "Abbc");
+        assert_eq!(s.active, Some(copy));
+        assert_eq!(s.tab(copy).map(|t| t.title.as_str()), Some("Bee"));
+        s.duplicate(ids[0]);
+        assert_eq!(strip(&s), "AAbbc");
+        assert_eq!(s.duplicate(TabId(999)), None);
+    }
+
+    #[test]
+    fn close_others_and_to_the_right_spare_pinned_tabs() {
+        let (mut s, ids) = with_tabs(5);
+        s.set_pinned(ids[0], true);
+        assert_eq!(s.others_of(ids[2]), [ids[1], ids[3], ids[4]]);
+        assert_eq!(s.right_of(ids[2]), [ids[3], ids[4]]);
+        assert_eq!(s.right_of(ids[0]), [ids[1], ids[2], ids[3], ids[4]]);
+        assert!(s.right_of(ids[4]).is_empty());
+
+        s.activate(ids[4]);
+        let others = s.others_of(ids[2]);
+        s.close_many(&others, ids[2]);
+        assert_eq!(strip(&s), "Ac");
+        assert_eq!(s.active, Some(ids[2]), "the kept tab takes over");
+        // Reopening one by one brings back the original order.
+        for _ in 0..3 {
+            s.reopen_closed();
+        }
+        assert_eq!(strip(&s), "Abcde");
+    }
+
+    #[test]
+    fn close_many_leaves_an_unaffected_active_tab() {
+        let (mut s, ids) = with_tabs(4);
+        s.activate(ids[0]);
+        s.close_many(&s.right_of(ids[1]), ids[1]);
+        assert_eq!(strip(&s), "ab");
+        assert_eq!(s.active, Some(ids[0]));
     }
 
     #[test]

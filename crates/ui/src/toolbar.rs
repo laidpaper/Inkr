@@ -87,8 +87,16 @@ fn button(
     };
     let (hover, press) = (p.hover, p.press);
 
+    let hover_icon = p.text;
+    let mut symbol = icon.svg(metrics::ICON_TOOLBAR, icon_color);
+    if enabled {
+        // The icon darkens with its button's hover (spec §5).
+        symbol = symbol.group_hover(id, move |s| s.text_color(hover_icon));
+    }
+
     div()
         .id(id)
+        .group(id)
         .flex_none()
         .size(px(metrics::TOOLBAR_BUTTON))
         .flex()
@@ -101,6 +109,6 @@ fn button(
                 .active(move |s| s.bg(press))
                 .on_click(move |_, window, cx| on_click(window, cx))
         })
-        .child(icon.svg(metrics::ICON_TOOLBAR, icon_color))
+        .child(symbol)
         .into_any_element()
 }

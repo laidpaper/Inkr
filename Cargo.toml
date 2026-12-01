@@ -15,7 +15,7 @@ vbrowser-ui = { path = "crates/ui" }
 gpui = "=0.2.2"
 gpui-component = "=0.5.1"
 webview2-com = "=0.39.1"
-windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi"] }
 raw-window-handle = "=0.6.2"
 
 anyhow = "1"

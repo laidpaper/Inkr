@@ -3,7 +3,8 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Instant};
 use futures::{channel::mpsc, StreamExt};
 use gpui::{
     canvas, div, prelude::*, px, App, Context, Entity, FocusHandle, ImageFormat, IntoElement,
-    KeyDownEvent, MouseButton, NavigationDirection, Render, SharedString, Subscription, Window,
+    KeyDownEvent, MouseButton, NavigationDirection, Render, ScrollHandle, SharedString,
+    Subscription, Window,
 };
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
@@ -15,7 +16,7 @@ use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
     find_bar::FindBar,
     omnibox::{Omnibox, OmniboxEvent},
-    tab_strip::{Callback, TabCallback, TabItem, TabStrip},
+    tab_strip::Callback,
     theme::{self, type_scale, PaletteExt as _},
     toolbar::Toolbar,
 };
@@ -24,6 +25,7 @@ use crate::{actions::*, keymap};
 
 mod find;
 mod fullscreen;
+mod tabs;
 
 pub struct BrowserWindow {
     state: BrowserState,
@@ -46,6 +48,10 @@ pub struct BrowserWindow {
     fullscreen: Fullscreen,
     /// Whether the window has been asked to be fullscreen.
     window_is_fullscreen: bool,
+    hovered_tab: Option<TabId>,
+    tab_scroll: ScrollHandle,
+    /// The active tab position and tab count the strip was last scrolled for.
+    scrolled_to: Option<(usize, usize)>,
     /// Root focus target, so keyboard shortcuts work when nothing else in the chrome has focus.
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -117,6 +123,9 @@ impl BrowserWindow {
             searched_at: None,
             fullscreen: Fullscreen::default(),
             window_is_fullscreen: false,
+            hovered_tab: None,
+            tab_scroll: ScrollHandle::new(),
+            scrolled_to: None,
             focus_handle,
             _subscriptions: subscriptions,
         };
@@ -229,6 +238,13 @@ impl BrowserWindow {
                     self.state.open_tab(&url, Some(tab));
                     self.reconcile_pages();
                     self.focus_active_page(window, cx);
+                }
+            }
+            // The page context menu: behind the current tab.
+            EngineEvent::OpenLinkInNewTab(url) => {
+                if is_new_window_url_allowed(&url) {
+                    self.state.open_background(&url, tab);
+                    self.reconcile_pages();
                 }
             }
             EngineEvent::CloseRequested => {
@@ -500,38 +516,7 @@ impl Render for BrowserWindow {
         let p = cx.palette().clone();
         let view = cx.entity();
 
-        let tabs = self
-            .state
-            .tabs
-            .iter()
-            .map(|tab| TabItem {
-                id: tab.id,
-                title: tab_title(tab).into(),
-                active: self.state.active == Some(tab.id),
-                loading: tab.loading,
-                crashed: tab.crashed,
-                favicon: self.favicons.get(&tab.id).cloned(),
-            })
-            .collect();
-
-        let on_activate: TabCallback = {
-            let view = view.clone();
-            Rc::new(move |id, window, cx| {
-                view.update(cx, |this, cx| this.activate_tab(id, window, cx))
-            })
-        };
-        let on_close: TabCallback = {
-            let view = view.clone();
-            Rc::new(move |id, window, cx| {
-                view.update(cx, |this, cx| this.close_tab(id, window, cx))
-            })
-        };
-        let tab_strip = TabStrip::new(
-            tabs,
-            on_activate,
-            on_close,
-            Self::callback(&view, |this, window, cx| this.new_tab(window, cx)),
-        );
+        let tab_strip = self.tab_strip(cx);
 
         let active = self.state.active_tab();
         let toolbar = Toolbar {

@@ -24,6 +24,8 @@ pub enum Icon {
     Star,
     ChevronUp,
     ChevronDown,
+    Volume2,
+    VolumeX,
 }
 
 impl IconNamed for Icon {
@@ -45,6 +47,8 @@ impl IconNamed for Icon {
             Icon::Star => "icons/star.svg",
             Icon::ChevronUp => "icons/chevron-up.svg",
             Icon::ChevronDown => "icons/chevron-down.svg",
+            Icon::Volume2 => "icons/volume-2.svg",
+            Icon::VolumeX => "icons/volume-x.svg",
         }
         .into()
     }
@@ -92,6 +96,8 @@ impl AssetSource for Assets {
             "icons/star.svg" => icon!("star"),
             "icons/chevron-up.svg" => icon!("chevron-up"),
             "icons/chevron-down.svg" => icon!("chevron-down"),
+            "icons/volume-2.svg" => icon!("volume-2"),
+            "icons/volume-x.svg" => icon!("volume-x"),
             _ => None,
         })
     }
@@ -122,6 +128,8 @@ mod tests {
         Icon::Star,
         Icon::ChevronUp,
         Icon::ChevronDown,
+        Icon::Volume2,
+        Icon::VolumeX,
     ];
 
     #[test]

@@ -36,6 +36,7 @@ pub trait PageView {
     fn exit_fullscreen(&self);
     /// Whether Escape in the page is reported as [`EngineEvent::EscapePressed`] and kept from it.
     fn set_capture_escape(&self, capture: bool);
+    fn set_muted(&self, muted: bool);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

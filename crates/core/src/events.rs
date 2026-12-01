@@ -37,8 +37,13 @@ pub enum EngineEvent {
         /// Whether the request came from a user gesture (a click) rather than a script.
         user_initiated: bool,
     },
+    /// "Open link in new tab" in the page's context menu: a tab in the background.
+    OpenLinkInNewTab(String),
     /// The page called `window.close()`.
     CloseRequested,
+    /// The page started or stopped playing sound.
+    AudibleChanged(bool),
+    MutedChanged(bool),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).
     ZoomChanged(f64),
     /// Progress of a find-in-page search: the highlighted match (counting from 1, 0 for none) and

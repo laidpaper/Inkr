@@ -24,8 +24,13 @@ pub struct Tab {
     pub pinned: bool,
     pub lifecycle: TabLifecycle,
     pub last_active: Instant,
+    /// The tab this one was opened from in the background, so that siblings stay in order.
+    pub opener: Option<TabId>,
     /// The page's process died; the UI shows a "This page crashed" state until it reloads.
     pub crashed: bool,
+    /// The page is playing sound (even when muted).
+    pub audible: bool,
+    pub muted: bool,
     /// Page zoom factor (`1.0` = 100%).
     pub zoom: f64,
 }
@@ -43,7 +48,10 @@ impl Tab {
             pinned: false,
             lifecycle: TabLifecycle::Live,
             last_active: Instant::now(),
+            opener: None,
             crashed: false,
+            audible: false,
+            muted: false,
             zoom: crate::zoom::DEFAULT_ZOOM,
         }
     }
@@ -54,6 +62,7 @@ impl Tab {
 pub struct ClosedTab {
     pub url: String,
     pub title: String,
+    pub pinned: bool,
     /// Position the tab had in the strip when it was closed.
     pub index: usize,
 }

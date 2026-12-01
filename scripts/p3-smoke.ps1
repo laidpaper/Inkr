@@ -68,7 +68,13 @@ try {
   # Ctrl+wheel inside the page: the engine reports the change, the app adopts it.
   $render = Find-PageWindow
   $before = LogCount "zoom changed"
-  [W]::PostMessage($render, 0x20A, [IntPtr]((120 -shl 16) -bor 0x0008), (Pack 5800 500)) | Out-Null
+  # A posted wheel is now and then ignored by the page, so try a few times.
+  foreach ($try in 1..3) {
+    Hover 500 300 $render
+    [W]::PostMessage($render, 0x20A, [IntPtr]((120 -shl 16) -bor 0x0008), (Pack 5800 500)) | Out-Null
+    Start-Sleep -Seconds 2
+    if ((Title) -match "^one 1149x") { break }
+  }
   $zoomed = WaitTitle "^one 1149x" 8
   Check "Ctrl+wheel in the page zooms it" $zoomed
   if ($zoomed) {
@@ -150,6 +156,103 @@ try {
   Send-Key "f11"; WaitTitle "^video 1264x791" 8 | Out-Null
   Focus-Omnibox
   Check "Ctrl+L brings the address bar back" (WaitTitle "^video 1264x695" 8)
+
+  # A right click on a link only: elsewhere WebView2 would open its menu on screen. On a link a
+  # driven run picks the new item at once instead of showing the menu.
+  "--- 3.8 page context menu"
+  Focus-Omnibox; TypeText "$base/one"; Enter; WaitTitle "^one " 10 | Out-Null
+  $render = Find-PageWindow
+  Hover 300 130 $render
+  [W]::PostMessage($render, 0x204, [IntPtr]2, (Pack 300 130)) | Out-Null; Start-Sleep -Milliseconds 80
+  [W]::PostMessage($render, 0x205, [IntPtr]0, (Pack 300 130)) | Out-Null
+  Start-Sleep -Seconds 3
+  Check "Open link in new tab leaves you on the page you were on" ((Title) -match "^one ")
+  Send-Key "ctrl-2"
+  Check "the new tab sits right after it" (WaitTitle "^two " 5)
+  Send-Key "ctrl-w"
+  Check "closing it returns to the page" (WaitTitle "^one " 5)
+
+  "--- 3.7 tab strip"
+  # Start from one tab, then three: one, two, find. Tabs are 232 wide from x=8.
+  Focus-Omnibox; TypeText "$base/one"; Enter; WaitTitle "^one " 10 | Out-Null
+  Send-Key "ctrl-t"; TypeText "$base/two"; Enter; WaitTitle "^two " 10 | Out-Null
+  Send-Key "ctrl-t"; TypeText "$base/find"; Enter; WaitTitle "^find " 10 | Out-Null
+  function Order() {
+    $names = foreach ($n in 1..9) {
+      if ($n -gt $script:tabCount) { break }
+      Send-Key "ctrl-$n"; Start-Sleep -Milliseconds 300
+      (Title) -replace " .*", ""
+    }
+    return $names -join ","
+  }
+  $tabCount = 3
+  Drag 124 590 26
+  Check "dragging a tab onto the third place moves it there and activates it" (WaitTitle "^one " 3)
+  $order = Order
+  Check "the order is now two,find,one ($order)" ($order -eq "two,find,one")
+
+  RightClick 124 26
+  Check "right click opens the tab menu as its own window" ((Find-Popups).Count -eq 1)
+  if ((Find-Popups).Count -eq 1) { Capture "p3-tab-menu" (Find-Popups)[0] }
+  Press 0x1B 0x01 (Find-Popups)[0]; Start-Sleep -Milliseconds 600
+  Check "Escape closes the menu" ((Find-Popups).Count -eq 0)
+
+  RightClick 124 26; Click-MenuRow 2   # Pin tab
+  Check "choosing an entry closes the menu" ((Find-Popups).Count -eq 0)
+  Capture "p3-pinned"
+  Click 30 26
+  Check "the pinned tab is first and 44 wide: a click there activates it" (WaitTitle "^two " 3)
+  Drag 30 400 26
+  $order = Order
+  Check "a pinned tab cannot be dragged among the others ($order)" ($order -eq "two,find,one")
+
+  # Second tab starts after the pinned one: 8 + 44 + 116.
+  RightClick 168 26; Click-MenuRow 1   # Duplicate
+  $tabCount = 4
+  $order = Order
+  Check "Duplicate adds a copy next to it ($order)" ($order -eq "two,find,find,one")
+  RightClick 168 26; Click-MenuRow 6   # Close tabs to the right
+  $tabCount = 2
+  $order = Order
+  Check "Close tabs to the right ($order)" ($order -eq "two,find")
+  Check "leaving two tabs" (WaitLog "command=CloseRight tabs=2" 3)
+  RightClick 168 26; Click-MenuRow 7   # Reopen closed tab
+  $tabCount = 3
+  $order = Order
+  Check "Reopen closed tab brings back the nearest one ($order)" ($order -eq "two,find,find")
+  Check "making three tabs" (WaitLog "command=Reopen tabs=3" 3)
+  RightClick 168 26; Click-MenuRow 5   # Close other tabs
+  $tabCount = 2
+  $order = Order
+  Check "Close other tabs keeps this one and the pinned one ($order)" ($order -eq "two,find")
+  Check "leaving two tabs again" (WaitLog "command=CloseOthers tabs=2" 3)
+  RightClick 30 26; Click-MenuRow 4    # Close the pinned tab
+  Check "the pinned tab can be closed from its menu" (WaitTitle "^find " 5)
+
+  # Sound.
+  Focus-Omnibox; TypeText "$base/tone"; Enter; WaitTitle "^tone " 10 | Out-Null
+  Click 300 300 (Find-PageWindow)
+  Check "a page playing sound is noticed" (WaitLog "page audio changed tab=\S+ on=true" 10)
+  Capture "p3-audio"
+  Click 191 26   # the speaker in the tab
+  Check "clicking the speaker mutes the tab" (WaitLog "page muted changed tab=\S+ on=true" 5)
+  Capture "p3-muted"
+  Click 191 26
+  Check "and unmutes it" (WaitLog "page muted changed tab=\S+ on=false" 5)
+
+  # Overflow: more tabs than fit.
+  Focus-Omnibox; TypeText "$base/one"; Enter; WaitTitle "^one " 10 | Out-Null
+  foreach ($i in 1..19) { Send-Key "ctrl-t" }
+  Focus-Omnibox; TypeText "$base/two"; Enter
+  Check "twenty tabs: the last one loads" (WaitTitle "^two " 10)
+  Capture "p3-overflow-last"
+  Send-Key "ctrl-1"; Start-Sleep -Milliseconds 500
+  Capture "p3-overflow-first"
+  Click 44 26
+  Check "after Ctrl+1 the first tab is scrolled into view and clickable" (WaitTitle "^one " 3)
+  [W]::PostMessage($h, 0x20A, [IntPtr](-120 * 6 -shl 16), (Pack 5500 126)) | Out-Null
+  Start-Sleep -Milliseconds 800
+  Capture "p3-overflow-wheel"
 
   Stop-App
 } finally {

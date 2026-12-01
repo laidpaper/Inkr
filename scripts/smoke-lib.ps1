@@ -50,15 +50,20 @@ function Start-App($name) {
   $env:RUST_LOG = "info,vbrowser=debug,vbrowser_engine=debug"
   $script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log
   $env:VBROWSER_TEST_COMMANDS = $null
-  Start-Sleep -Seconds 8
-  $script:app.Refresh(); $script:h = $script:app.MainWindowHandle
+  # Park the window the moment it exists, so it is on screen (and in the user's way) only briefly.
+  $end = (Get-Date).AddSeconds(30)
+  do { Start-Sleep -Milliseconds 100; $script:app.Refresh(); $script:h = $script:app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
+  [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
+  WaitLog "page ready" 30 | Out-Null
+  Start-Sleep -Seconds 4
   [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
   Start-Sleep -Milliseconds 800
 }
 
 function Stop-App() {
   $text = ReadLog
-  Check "no panic or error in the log" (-not ($text -match "panicked|ERROR"))
+  # GPUI itself logs errors while windows are torn down; only the app's own count.
+  Check "no panic or app error in the log" (-not ($text -match "panicked|ERROR vbrowser"))
   [W]::PostMessage($script:h, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
   $script:app.WaitForExit(15000) | Out-Null
   Check "the app exits when its window closes" $script:app.HasExited
@@ -140,4 +145,37 @@ function Escape-InPage() {
     Start-Sleep -Milliseconds 700
     if ((Title) -ne $before) { return }
   }
+}
+
+# Presses at one point, moves with the button held, releases at another.
+function Drag($fromX, $toX, $y) {
+  Hover $fromX $y
+  [W]::PostMessage($script:h, 0x201, [IntPtr]1, (Pack $fromX $y)) | Out-Null; Start-Sleep -Milliseconds 150
+  foreach ($i in 1..12) {
+    $x = [int]($fromX + ($toX - $fromX) * $i / 12)
+    [W]::PostMessage($script:h, 0x200, [IntPtr]1, (Pack $x $y)) | Out-Null; Start-Sleep -Milliseconds 120
+  }
+  [W]::PostMessage($script:h, 0x202, [IntPtr]0, (Pack $toX $y)) | Out-Null; Start-Sleep -Milliseconds 600
+}
+function MiddleOrRight($cx, $cy, $down, $up, $flag) {
+  Hover $cx $cy
+  [W]::PostMessage($script:h, $down, [IntPtr]$flag, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 80
+  [W]::PostMessage($script:h, $up, [IntPtr]0, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 900
+}
+function RightClick($cx, $cy) { MiddleOrRight $cx $cy 0x204 0x205 2 }
+
+# Popup windows (menus) of the app that are open now.
+function Find-Popups() {
+  $class = [W]::ClassOf($script:h)
+  return @([W]::TopLevel([uint32]$script:app.Id) | Where-Object { $_ -ne $script:h -and [W]::ClassOf($_) -eq $class })
+}
+# Row $row (from 0) of a tab menu; separators sit above rows 4 and 7.
+function Click-MenuRow($row) {
+  $menu = (Find-Popups)[0]
+  if (-not $menu) { Write-Host "        (no menu is open)"; return }
+  $y = 1 + 6 + 36 * $row + 18
+  if ($row -ge 4) { $y += 13 }
+  if ($row -ge 7) { $y += 13 }
+  Click 100 $y $menu
+  if ((Find-Popups).Count -gt 0) { Write-Host "        (the menu is still open after clicking row $row)" }
 }

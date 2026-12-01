@@ -15,7 +15,8 @@ $pages = @{
   "/video" = Page "video" "<div id=v style='width:100vw;height:60vh;background:#333'></div><script>addEventListener('click',()=>v.requestFullscreen())</script>"
   # "needle" appears exactly 7 times in the visible text.
   "/find" = Page "find" ("<h1>Haystack</h1>" + ("<p>hay hay needle hay</p>" * 7))
-  "/tone" = Page "tone" "<h1>Tone</h1><script>const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.001;o.connect(g).connect(c.destination);o.start()</script>"
+  # A very quiet tone, started by a click (autoplay needs one).
+  "/tone" = Page "tone" "<h1>Tone</h1><script>addEventListener('click',()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.002;o.connect(g).connect(c.destination);o.start()},{once:true})</script>"
 }
 
 $listener = New-Object System.Net.HttpListener

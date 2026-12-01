@@ -3,8 +3,9 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    div, percentage, prelude::*, px, Animation, AnimationExt as _, AnyElement, App, FontWeight,
-    IntoElement, MouseButton, RenderOnce, SharedString, Transformation, Window, WindowControlArea,
+    div, percentage, prelude::*, px, Animation, AnimationExt as _, AnyElement, App, Context,
+    DragMoveEvent, Empty, FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels, Point,
+    RenderOnce, ScrollHandle, SharedString, Transformation, Window, WindowControlArea,
 };
 use vbrowser_core::TabId;
 
@@ -26,33 +27,64 @@ pub struct TabItem {
     pub active: bool,
     pub loading: bool,
     pub crashed: bool,
+    /// Pinned tabs are icon-only and come first.
+    pub pinned: bool,
+    pub audible: bool,
+    pub muted: bool,
     /// Decoded favicon, if the page has one.
     pub favicon: Option<Arc<gpui::Image>>,
 }
 
 pub type TabCallback = Rc<dyn Fn(TabId, &mut Window, &mut App)>;
 pub type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
+/// A tab and its new position.
+pub type MoveCallback = Rc<dyn Fn(TabId, usize, &mut Window, &mut App)>;
+/// A tab and whether the pointer is now over it.
+pub type HoverCallback = Rc<dyn Fn(TabId, bool, &mut Window, &mut App)>;
+/// A tab and where it was right-clicked.
+pub type MenuCallback = Rc<dyn Fn(TabId, Point<Pixels>, &mut Window, &mut App)>;
+
+/// What the strip reports back.
+#[derive(Clone)]
+pub struct TabStripCallbacks {
+    pub activate: TabCallback,
+    pub close: TabCallback,
+    pub new_tab: Callback,
+    /// A dragged tab is over the tab at this position and wants to be there.
+    pub move_to: MoveCallback,
+    /// The pointer entered (`Some`) or left a tab.
+    pub hover: HoverCallback,
+    /// Right click, at this window position.
+    pub menu: MenuCallback,
+    pub toggle_mute: TabCallback,
+}
+
+/// The value carried while a tab is dragged. Nothing is drawn under the pointer: the tab itself
+/// moves along the strip.
+#[derive(Debug, Clone, Copy)]
+struct DraggedTab(TabId);
 
 #[derive(IntoElement)]
 pub struct TabStrip {
     tabs: Vec<TabItem>,
-    on_activate: TabCallback,
-    on_close: TabCallback,
-    on_new: Callback,
+    hovered: Option<TabId>,
+    /// Scroll position of the tabs, owned by the window so it survives redraws.
+    scroll: ScrollHandle,
+    callbacks: TabStripCallbacks,
 }
 
 impl TabStrip {
     pub fn new(
         tabs: Vec<TabItem>,
-        on_activate: TabCallback,
-        on_close: TabCallback,
-        on_new: Callback,
+        hovered: Option<TabId>,
+        scroll: ScrollHandle,
+        callbacks: TabStripCallbacks,
     ) -> Self {
         Self {
             tabs,
-            on_activate,
-            on_close,
-            on_new,
+            hovered,
+            scroll,
+            callbacks,
         }
     }
 }
@@ -60,30 +92,21 @@ impl TabStrip {
 impl RenderOnce for TabStrip {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
-        let count = self.tabs.len();
+        let quiet = |tab: &TabItem| !tab.active && self.hovered != Some(tab.id);
 
-        let mut children: Vec<AnyElement> = Vec::with_capacity(count * 2);
-        for (i, tab) in self.tabs.iter().enumerate() {
-            children.push(
-                tab_element(tab, &p, self.on_activate.clone(), self.on_close.clone())
-                    .into_any_element(),
-            );
-            // A hairline between two neighbouring inactive tabs.
-            let next_active = self.tabs.get(i + 1).is_some_and(|t| t.active);
-            if !tab.active && !next_active && i + 1 < count {
-                children.push(
-                    div()
-                        .flex_none()
-                        .w(px(1.))
-                        .h(px(18.))
-                        .mb(px(9.))
-                        .bg(p.border_strong)
-                        .into_any_element(),
-                );
-            }
-        }
+        // One child per tab, so that scrolling to a tab is scrolling to its child.
+        let children: Vec<AnyElement> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| {
+                // A hairline between two neighbours that are neither active nor hovered.
+                let separator = quiet(tab) && self.tabs.get(index + 1).is_some_and(quiet);
+                tab_element(tab, index, separator, &p, &self.callbacks).into_any_element()
+            })
+            .collect();
 
-        let on_new = self.on_new;
+        let on_new = self.callbacks.new_tab.clone();
         let new_tab = div()
             .id("new-tab")
             .flex_none()
@@ -116,17 +139,22 @@ impl RenderOnce for TabStrip {
             .h_full()
             .pt(px(metrics::TAB_STRIP_HEIGHT - metrics::TAB_HEIGHT))
             .pl(px(8.))
+            .pr(px(metrics::DRAG_RESERVE))
             .flex()
             .flex_row()
             .items_end()
             .child(
                 div()
                     .id("tabs")
+                    // The container, not each tab, blocks the drag region beneath: a blocking
+                    // tab would also hide the wheel from this scrolling container.
+                    .occlude()
                     .flex()
                     .flex_row()
                     .items_end()
                     .min_w_0()
                     .overflow_x_scroll()
+                    .track_scroll(&self.scroll)
                     .children(children),
             )
             .child(new_tab);
@@ -161,23 +189,15 @@ impl RenderOnce for TabStrip {
     }
 }
 
-fn tab_element(
-    tab: &TabItem,
-    p: &Palette,
-    on_activate: TabCallback,
-    on_close: TabCallback,
-) -> impl IntoElement {
-    let id = tab.id;
-    let active = tab.active;
-    let group: SharedString = format!("tab-{}", id.0).into();
-
-    let favicon = if tab.crashed {
+/// The 16px picture at the start of a tab: state first, then the page's own icon.
+fn tab_icon(tab: &TabItem, p: &Palette) -> AnyElement {
+    if tab.crashed {
         Icon::CircleAlert.svg(16., p.danger).into_any_element()
     } else if tab.loading {
         Icon::LoaderCircle
             .svg(14., p.accent)
             .with_animation(
-                SharedString::from(format!("tab-spin-{}", id.0)),
+                SharedString::from(format!("tab-spin-{}", tab.id.0)),
                 Animation::new(Duration::from_millis(900)).repeat(),
                 |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
             )
@@ -190,7 +210,162 @@ fn tab_element(
     } else {
         // No favicon (yet): a quiet globe.
         Icon::Globe.svg(16., p.text_3).into_any_element()
+    }
+}
+
+/// The speaker shown while a tab plays sound or is muted; clicking it toggles mute.
+fn speaker(tab: &TabItem, p: &Palette, on_toggle: TabCallback) -> Option<AnyElement> {
+    if !tab.audible && !tab.muted {
+        return None;
+    }
+    let id = tab.id;
+    let icon = if tab.muted {
+        Icon::VolumeX
+    } else {
+        Icon::Volume2
     };
+    let hover = p.hover;
+    Some(
+        div()
+            .id(SharedString::from(format!("tab-audio-{}", id.0)))
+            .flex_none()
+            .size(px(metrics::TAB_CLOSE_BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(metrics::RADIUS_SM))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                on_toggle(id, window, cx);
+            })
+            .child(icon.svg(metrics::ICON_TAB_CLOSE, p.text_2))
+            .into_any_element(),
+    )
+}
+
+fn close_button(
+    tab: &TabItem,
+    p: &Palette,
+    group: &SharedString,
+    on_close: TabCallback,
+) -> AnyElement {
+    let id = tab.id;
+    let button_group: SharedString = format!("tab-close-{}", id.0).into();
+    let (hover, hover_text) = (p.hover, p.text);
+    div()
+        .id(button_group.clone())
+        .group(button_group.clone())
+        .flex_none()
+        .size(px(metrics::TAB_CLOSE_BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(metrics::RADIUS_SM))
+        .cursor_pointer()
+        // Always visible on the active tab, only on hover for the others.
+        .when(!tab.active, |d| {
+            d.invisible().group_hover(group.clone(), |s| s.visible())
+        })
+        .hover(move |s| s.bg(hover))
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            on_close(id, window, cx);
+        })
+        .child(
+            Icon::X
+                .svg(metrics::ICON_TAB_CLOSE, p.text_2)
+                .group_hover(button_group, move |s| s.text_color(hover_text)),
+        )
+        .into_any_element()
+}
+
+fn tab_element(
+    tab: &TabItem,
+    index: usize,
+    separator: bool,
+    p: &Palette,
+    callbacks: &TabStripCallbacks,
+) -> impl IntoElement {
+    let id = tab.id;
+    let active = tab.active;
+    let pinned = tab.pinned;
+    let group: SharedString = format!("tab-{}", id.0).into();
+
+    let activate = callbacks.activate.clone();
+    let close = callbacks.close.clone();
+    let move_to = callbacks.move_to.clone();
+    let hover = callbacks.hover.clone();
+    let menu = callbacks.menu.clone();
+
+    let base = div()
+        .id(group.clone())
+        .group(group.clone())
+        .relative()
+        .h(px(metrics::TAB_HEIGHT))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.))
+        .cursor_pointer()
+        .when(active, |d| d.bg(p.raised).rounded_t(px(metrics::RADIUS_LG)))
+        // Inactive hover: a rounded wash inset 3px from the top and sides.
+        .when(!active, |d| {
+            let wash = p.hover;
+            d.child(
+                div()
+                    .absolute()
+                    .top(px(3.))
+                    .left(px(3.))
+                    .right(px(3.))
+                    .bottom(px(0.))
+                    .rounded_t(px(metrics::RADIUS_MD))
+                    .group_hover(group.clone(), move |s| s.bg(wash)),
+            )
+        })
+        .when(separator, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .right_0()
+                    .bottom(px(9.))
+                    .w(px(1.))
+                    .h(px(18.))
+                    .bg(p.border_strong),
+            )
+        })
+        .on_click(move |_, window, cx| activate(id, window, cx))
+        .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
+            close(id, window, cx)
+        })
+        .on_mouse_down(
+            MouseButton::Right,
+            move |event: &MouseDownEvent, window, cx| menu(id, event.position, window, cx),
+        )
+        .on_hover(move |inside, window, cx| hover(id, *inside, window, cx))
+        .on_drag(DraggedTab(id), |_, _, _, cx| {
+            cx.new(|_: &mut Context<Empty>| Empty)
+        })
+        // Reorder as the pointer passes over the strip: whichever tab it is in takes the
+        // dragged tab's place.
+        .on_drag_move(move |event: &DragMoveEvent<DraggedTab>, window, cx| {
+            let dragged = event.drag(cx).0;
+            if dragged != id && event.bounds.contains(&event.event.position) {
+                move_to(dragged, index, window, cx);
+            }
+        });
+
+    if pinned {
+        // Icon only; the speaker, when there is one, takes the icon's place.
+        return base
+            .flex_none()
+            .w(px(metrics::TAB_PINNED_WIDTH))
+            .justify_center()
+            .child(
+                speaker(tab, p, callbacks.toggle_mute.clone()).unwrap_or_else(|| tab_icon(tab, p)),
+            );
+    }
 
     let title = div()
         .flex_1()
@@ -205,68 +380,11 @@ fn tab_element(
         })
         .child(tab.title.clone());
 
-    let close = div()
-        .id(SharedString::from(format!("tab-close-{}", id.0)))
-        .flex_none()
-        .size(px(metrics::TAB_CLOSE_BUTTON))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(metrics::RADIUS_SM))
-        .cursor_pointer()
-        // Always visible on the active tab, only on hover for the others.
-        .when(!active, |d| {
-            d.invisible().group_hover(group.clone(), |s| s.visible())
-        })
-        .hover(|s| s.bg(p.hover))
-        .on_click({
-            let on_close = on_close.clone();
-            move |_, window, cx| {
-                cx.stop_propagation();
-                on_close(id, window, cx);
-            }
-        })
-        .child(Icon::X.svg(metrics::ICON_TAB_CLOSE, p.text_2));
-
-    div()
-        .id(SharedString::from(format!("tab-{}", id.0)))
-        .group(group.clone())
-        // Blocks the drag region beneath, so clicks reach the tab (ADR-005).
-        .occlude()
-        .relative()
-        .flex_shrink()
+    base.flex_shrink()
         .w(px(metrics::TAB_MAX_WIDTH))
         .min_w(px(metrics::TAB_MIN_WIDTH))
-        .h(px(metrics::TAB_HEIGHT))
         .pl(px(12.))
         .pr(px(8.))
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(8.))
-        .cursor_pointer()
-        .when(active, |d| d.bg(p.raised).rounded_t(px(metrics::RADIUS_LG)))
-        // Inactive hover: a rounded wash inset 3px from the top and sides.
-        .when(!active, |d| {
-            let hover = p.hover;
-            d.child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .left(px(3.))
-                    .right(px(3.))
-                    .bottom(px(0.))
-                    .rounded_t(px(metrics::RADIUS_MD))
-                    .group_hover(group.clone(), move |s| s.bg(hover)),
-            )
-        })
-        .on_click({
-            let on_activate = on_activate.clone();
-            move |_, window, cx| on_activate(id, window, cx)
-        })
-        .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
-            on_close(id, window, cx)
-        })
         .child(
             div()
                 .flex_none()
@@ -274,8 +392,9 @@ fn tab_element(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(favicon),
+                .child(tab_icon(tab, p)),
         )
         .child(title)
-        .child(close)
+        .children(speaker(tab, p, callbacks.toggle_mute.clone()))
+        .child(close_button(tab, p, &group, callbacks.close.clone()))
 }

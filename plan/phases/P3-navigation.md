@@ -55,19 +55,20 @@ zoom, find in page, DevTools, fullscreen, print, tab drag-reorder, multiple wind
 - [x] Page-requested fullscreen (`FullscreenChanged(true)`, e.g. YouTube) → same mode, restore on exit. _(Verified with a local page; YouTube not tried.)_
 
 ### 3.7 Tab strip polish
-- [ ] Drag to reorder (not done in P1).
-- [ ] When tabs overflow (minimum width 72), scroll the strip so the active tab is always visible, and keep a way to reach tabs off-screen (found in P1: with 20 tabs the new active tab is scrolled out of view).
-- [ ] Strip polish from P1 review: hide the separator next to a hovered tab; toolbar icon turns `text` on hover (spec §5).
-- [ ] Right-click tab context menu (popup window per ADR-004): Reload, Duplicate, Pin, Mute,
+- [x] Drag to reorder (not done in P1). _(Live reorder: the tab moves as the pointer passes; nothing is drawn under it.)_
+- [x] When tabs overflow (minimum width 72), scroll the strip so the active tab is always visible, and keep a way to reach tabs off-screen (found in P1: with 20 tabs the new active tab is scrolled out of view).
+- [x] Strip polish from P1 review: hide the separator next to a hovered tab; toolbar icon turns `text` on hover (spec §5). _(Hover looks are to be checked by eye.)_
+- [x] Right-click tab context menu (popup window per ADR-004): Reload, Duplicate, Pin, Mute,
       Close, Close others, Close to the right, Reopen closed tab.
-- [ ] Pinned tabs: icon-only, left-most, not closable by Ctrl+W? (Chrome closes them; follow Chrome.)
-- [ ] Audio indicator: `IsDocumentPlayingAudio` + `IsDocumentPlayingAudioChanged`
+- [x] Pinned tabs: icon-only, left-most, not closable by Ctrl+W? (Chrome closes them; follow Chrome.)
+- [x] Audio indicator: `IsDocumentPlayingAudio` + `IsDocumentPlayingAudioChanged`
       (ICoreWebView2_8); mute via `put_IsMuted`.
+      _(All of 3.7 except the hover looks is exercised by `scripts/p3-smoke.ps1`.)_
 
 ### 3.8 Context menu on page
-- [ ] Keep WebView2 default context menu for M1. Hook `ContextMenuRequested` (ICoreWebView2_11)
+- [x] Keep WebView2 default context menu for M1. Hook `ContextMenuRequested` (ICoreWebView2_11)
       only to add "Open link in new tab" behavior that routes to our tab system (default
-      action otherwise opens a new *window*).
+      action otherwise opens a new *window*). _(The new item and the background tab are verified by the smoke test, which picks the item without showing the menu; how the menu looks is to be checked by hand.)_
 
 ### 3.9 Multiple windows
 - [ ] Ctrl+N opens another `BrowserWindow` (own `EngineHost` parented to its HWND, same profile

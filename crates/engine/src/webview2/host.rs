@@ -13,7 +13,11 @@ use webview2_com::{
 };
 use windows::{
     core::PCWSTR,
-    Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::SetFocus},
+    Win32::{
+        Foundation::{HWND, POINT},
+        Graphics::Gdi::ClientToScreen,
+        UI::Input::KeyboardAndMouse::SetFocus,
+    },
 };
 
 use super::{
@@ -93,6 +97,16 @@ impl EngineHost {
             Next::Fail(message) => page::fail(&Rc::downgrade(&handle.inner), message),
         }
         handle
+    }
+
+    /// Where the parent window's client area starts on the screen, in physical pixels. Needed to
+    /// place popup windows: GPUI's own window bounds are wrong while maximized (ADR-004).
+    pub fn client_origin(&self) -> Option<(i32, i32)> {
+        let parent = self.inner.borrow().parent;
+        let mut origin = POINT::default();
+        // SAFETY: `parent` is the GPUI window's HWND and `origin` outlives the call.
+        let ok = unsafe { ClientToScreen(parent, &mut origin) }.as_bool();
+        ok.then_some((origin.x, origin.y))
     }
 
     /// Moves Win32 keyboard focus from the page back to the GPUI window, so typing goes to GPUI

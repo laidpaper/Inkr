@@ -89,6 +89,7 @@ enum Cmd {
     Print,
     ExitFullscreen,
     CaptureEscape(bool),
+    SetMuted(bool),
     Focus,
 }
 
@@ -103,6 +104,7 @@ impl Cmd {
                 | (Cmd::Find(_) | Cmd::StopFind, Cmd::Find(_) | Cmd::StopFind)
                 | (Cmd::Focus, Cmd::Focus)
                 | (Cmd::CaptureEscape(_), Cmd::CaptureEscape(_))
+                | (Cmd::SetMuted(_), Cmd::SetMuted(_))
         )
     }
 }
@@ -227,6 +229,9 @@ impl PageView for PageHandle {
     fn set_capture_escape(&self, capture: bool) {
         self.send(Cmd::CaptureEscape(capture));
     }
+    fn set_muted(&self, muted: bool) {
+        self.send(Cmd::SetMuted(muted));
+    }
     fn set_bounds(&self, physical: RectI32) {
         self.send(Cmd::SetBounds(physical));
     }
@@ -308,6 +313,9 @@ fn run(
             ),
             // Handled in `dispatch`; nothing to tell WebView2.
             Cmd::CaptureEscape(_) => Ok(()),
+            Cmd::SetMuted(muted) => webview
+                .cast::<ICoreWebView2_8>()
+                .and_then(|w| w.SetIsMuted(*muted)),
             Cmd::Focus => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
         }
     };

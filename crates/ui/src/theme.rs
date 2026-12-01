@@ -15,6 +15,12 @@ pub mod metrics {
     pub const TAB_HEIGHT: f32 = 36.0;
     pub const TAB_MIN_WIDTH: f32 = 72.0;
     pub const TAB_MAX_WIDTH: f32 = 232.0;
+    pub const TAB_PINNED_WIDTH: f32 = 44.0;
+    /// Strip space kept free of tabs, so the window can always be dragged.
+    pub const DRAG_RESERVE: f32 = 40.0;
+    pub const MENU_WIDTH: f32 = 220.0;
+    pub const MENU_ROW: f32 = 36.0;
+    pub const MENU_PADDING: f32 = 6.0;
     pub const TOOLBAR_HEIGHT: f32 = 52.0;
     pub const TOOLBAR_PADDING_X: f32 = 10.0;
     pub const TOOLBAR_GAP: f32 = 4.0;

@@ -9,10 +9,11 @@ use vbrowser_core::{EngineEvent, KeyPress, ShortcutKey, TabEvent, TabId};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler,
     DocumentTitleChangedEventHandler, FaviconChangedEventHandler, FocusChangedEventHandler,
-    GetFaviconCompletedHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
-    WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
+    GetFaviconCompletedHandler, HistoryChangedEventHandler,
+    IsDocumentPlayingAudioChangedEventHandler, IsMutedChangedEventHandler,
+    Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
+    SourceChangedEventHandler, WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
 };
 use windows::{
     core::Interface,
@@ -21,7 +22,10 @@ use windows::{
     },
 };
 
-use super::util::{read_bool, read_stream, read_string};
+use super::{
+    context_menu,
+    util::{read_bool, read_stream, read_string},
+};
 
 type Tx = UnboundedSender<TabEvent>;
 
@@ -52,6 +56,9 @@ pub(super) struct Tokens {
     accelerator: Option<i64>,
     zoom: Option<i64>,
     favicon: Option<i64>,
+    /// "Playing audio" and "muted" changes.
+    audio: Option<(i64, i64)>,
+    context_menu: Option<i64>,
 }
 
 /// Whether `key` is held down, as of the keyboard message being handled.
@@ -84,6 +91,15 @@ impl Tokens {
                 if let Ok(webview15) = webview.cast::<ICoreWebView2_15>() {
                     let _ = webview15.remove_FaviconChanged(token);
                 }
+            }
+            if let Some((playing, muted)) = self.audio {
+                if let Ok(webview8) = webview.cast::<ICoreWebView2_8>() {
+                    let _ = webview8.remove_IsDocumentPlayingAudioChanged(playing);
+                    let _ = webview8.remove_IsMutedChanged(muted);
+                }
+            }
+            if let Some(token) = self.context_menu {
+                context_menu::remove(webview, token);
             }
             if let Some(token) = self.got_focus {
                 let _ = controller.remove_GotFocus(token);
@@ -326,6 +342,17 @@ pub(super) fn register(
         Err(_) => tracing::info!("WebView2 runtime too old for favicons (ICoreWebView2_15)"),
     }
 
+    // Sound needs `ICoreWebView2_8`; without it tabs show no speaker and cannot be muted.
+    match webview.cast::<ICoreWebView2_8>() {
+        Ok(webview8) => register_audio(&webview8, tab, tx, tokens)?,
+        Err(_) => tracing::info!("WebView2 runtime too old for audio state (ICoreWebView2_8)"),
+    }
+
+    match context_menu::register(webview, tab, tx) {
+        Ok(token) => tokens.context_menu = Some(token),
+        Err(e) => tracing::info!(error = %e, "the page context menu stays unchanged"),
+    }
+
     // Keys pressed while the page has focus never reach GPUI, so the app's shortcuts are caught
     // here, kept from the page, and forwarded.
     let tx2 = tx.clone();
@@ -400,5 +427,50 @@ pub(super) fn register(
     unsafe { controller.add_GotFocus(&handler, &mut token)? };
     tokens.got_focus = Some(token);
 
+    Ok(())
+}
+
+/// "The page is playing sound" and "the page is muted".
+fn register_audio(
+    webview: &ICoreWebView2_8,
+    tab: TabId,
+    tx: &Tx,
+    tokens: &mut Tokens,
+) -> windows::core::Result<()> {
+    let tx2 = tx.clone();
+    let playing = IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |webview, _| {
+        let Some(webview) = webview else {
+            return Ok(());
+        };
+        let webview = webview.cast::<ICoreWebView2_8>()?;
+        // SAFETY: `webview` is live for this callback.
+        let on = read_bool(|b| unsafe { webview.IsDocumentPlayingAudio(b) })?;
+        tracing::debug!(?tab, on, "page audio changed");
+        send(&tx2, tab, EngineEvent::AudibleChanged(on));
+        Ok(())
+    }));
+    let tx2 = tx.clone();
+    let muted = IsMutedChangedEventHandler::create(Box::new(move |webview, _| {
+        let Some(webview) = webview else {
+            return Ok(());
+        };
+        let webview = webview.cast::<ICoreWebView2_8>()?;
+        // SAFETY: `webview` is live for this callback.
+        let on = read_bool(|b| unsafe { webview.IsMuted(b) })?;
+        tracing::debug!(?tab, on, "page muted changed");
+        send(&tx2, tab, EngineEvent::MutedChanged(on));
+        Ok(())
+    }));
+    let (mut playing_token, mut muted_token) = (0i64, 0i64);
+    // SAFETY: handlers are ref-counted by COM; `webview` is live and used on its creating thread;
+    // the tokens are removed in `Tokens::remove`.
+    unsafe {
+        webview.add_IsDocumentPlayingAudioChanged(&playing, &mut playing_token)?;
+        if let Err(e) = webview.add_IsMutedChanged(&muted, &mut muted_token) {
+            let _ = webview.remove_IsDocumentPlayingAudioChanged(playing_token);
+            return Err(e);
+        }
+    }
+    tokens.audio = Some((playing_token, muted_token));
     Ok(())
 }
