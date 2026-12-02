@@ -13,3 +13,36 @@
 - Budget: the design spec treats 20 MB as the ceiling; we are at ~58% of it.
 - Not measured yet (P4): startup time, memory, per-tab cost. Disabling GPUI's DirectComposition
   (needed for the page to be visible, see `P0-findings.md`) may affect compositing cost.
+
+## Baseline before optimizing (P4.1, 2026-12-02)
+Measured with `scripts/perf-run.ps1` (details and raw rows in `perf-runs.md`): release build with
+`--features test-hook`, a quiet 16 GB machine, ordinary-sized local pages (≈190 KB of HTML, 1,200
+paragraphs, a 200-row table, a 20,000-object array; one renderer of ≈ 60 MB each). Real sites weigh
+more. Every tab is a live page at this point: there is no tab lifecycle yet.
+
+| Metric (budget) | 1 tab | 10 tabs | 50 tabs | Verdict |
+|---|---|---|---|---|
+| Cold start → first frame (< 300 ms) | 437 ms | 420 ms | 430 ms | **over** |
+| First page load, local (< 1 s) | 128 ms | 133 ms | 130 ms | ok (no network) |
+| Our process working set (< 80 MB / < 150 MB) | 66 MB | 67 MB | 73 MB | ok |
+| Engine working set (< 600 MB at 50 tabs) | 331 MB | 900 MB | **3,335 MB** | **over by 5×** |
+| Engine private bytes | 176 MB | 480 MB | 1,734 MB | |
+| Engine processes | 6 | 15 | 55 | |
+| Tab switch, UI work (< 16 ms) | – | 6–8 ms | 5–14 ms | ok, tight at 50 |
+| Tab switch, until the frame is drawn | – | 6–11 ms | 6–17 ms | ok, tight at 50 |
+| Release binary (< 20 MB) | 12.3 MB (12,336,128 B) | | | ok |
+
+- **Engine memory is the problem**: about 60 MB working set (≈ 30 MB private) per live tab, plus
+  ≈ 270 MB of fixed processes (browser, GPU, utilities). 50 live tabs cannot fit the budget; only
+  suspending/discarding background tabs (4.2, 4.3) can.
+- **Startup** is ≈ 430 ms from `main` to the first frame, before any WebView2 work shows up
+  (`env_ready` is 3 ms because creation is asynchronous). 4.4 looks at where it goes.
+- "Working set" counts pages shared between processes in each of them, so engine totals are upper
+  bounds; private bytes are the lower bound.
+- The 1-tab and 10-tab rows were taken with the same settle time (25 s) as the 50-tab one.
+
+### How the milestones are logged
+Not `tracing` spans but one `info` line each, `perf <name> ms=<n>`: `startup` (main → first frame),
+`env_ready` (host creation → environment ready), `first_page_load` / `page_load` (navigation
+start → completed), `tab_switch_ui` (handling the switch) and `tab_switch_frame` (until the frame
+that shows it). Lines are cheap and `perf-run.ps1` reads them back from the log file.

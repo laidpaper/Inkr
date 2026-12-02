@@ -287,3 +287,21 @@ fn tab_callbacks(view: Entity<BrowserWindow>) -> TabStripCallbacks {
         toggle_mute: callback!(|this, _window, cx, id| this.toggle_mute(id, cx)),
     }
 }
+
+#[cfg(any(debug_assertions, feature = "test-hook"))]
+impl BrowserWindow {
+    /// For the scripts (`test_hook.rs`): a tab behind the active one, like a link opened from it.
+    pub(crate) fn open_in_background(
+        &mut self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opener) = self.state.active else {
+            return;
+        };
+        self.state.open_background(url, opener);
+        self.reconcile_pages();
+        self.sync_chrome(window, cx);
+    }
+}

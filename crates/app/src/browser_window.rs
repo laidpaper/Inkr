@@ -52,6 +52,10 @@ pub struct BrowserWindow {
     tab_scroll: ScrollHandle,
     /// The active tab position and tab count the strip was last scrolled for.
     scrolled_to: Option<(usize, usize)>,
+    /// When the last tab switch started, until the frame that shows it is drawn.
+    switch_started: Option<Instant>,
+    /// When each tab's current navigation started.
+    load_started: HashMap<TabId, Instant>,
     /// Root focus target, so keyboard shortcuts work when nothing else in the chrome has focus.
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -135,6 +139,8 @@ impl BrowserWindow {
             hovered_tab: None,
             tab_scroll: ScrollHandle::new(),
             scrolled_to: None,
+            switch_started: None,
+            load_started: HashMap::new(),
             focus_handle,
             _subscriptions: subscriptions,
         };
@@ -166,6 +172,7 @@ impl BrowserWindow {
             keep
         });
         self.favicons.retain(|id, _| state.tab(*id).is_some());
+        self.load_started.retain(|id, _| state.tab(*id).is_some());
         self.apply_visibility();
     }
 
@@ -263,6 +270,23 @@ impl BrowserWindow {
             }
             // A crash hides the page (the crash UI shows instead); a new navigation shows it again.
             EngineEvent::ProcessFailed { .. } | EngineEvent::LoadingChanged { .. } => {
+                match &event {
+                    EngineEvent::LoadingChanged { loading: true, .. } => {
+                        self.load_started.insert(tab, Instant::now());
+                    }
+                    EngineEvent::LoadingChanged {
+                        loading: false,
+                        success: Some(true),
+                        ..
+                    } => {
+                        let started = self.load_started.remove(&tab);
+                        let real_page = self.state.tab(tab).is_some_and(|t| t.url != NEW_TAB_URL);
+                        if let (Some(started), true) = (started, real_page) {
+                            crate::perf::page_load(started.elapsed());
+                        }
+                    }
+                    _ => {}
+                }
                 // The search belongs to the page that is going away.
                 let leaving = !matches!(event, EngineEvent::LoadingChanged { loading: false, .. });
                 if leaving && self.finding == Some(tab) {
@@ -394,9 +418,17 @@ impl BrowserWindow {
             .update(cx, |omnibox, cx| omnibox.focus_and_select(window, cx));
     }
 
+    /// `after_tab_change` for a switch the user asked for, timed (plan/00-vision.md: UI < 16 ms).
+    fn timed_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let started = Instant::now();
+        self.after_tab_change(window, cx);
+        crate::perf::log("tab_switch_ui", started.elapsed());
+        self.switch_started = Some(started);
+    }
+
     fn activate_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.active != Some(id) && self.state.activate(id) {
-            self.after_tab_change(window, cx);
+            self.timed_tab_change(window, cx);
         }
     }
 
@@ -426,7 +458,7 @@ impl BrowserWindow {
     ) {
         let before = (self.state.active, self.state.tabs.len());
         if op(&mut self.state).is_some() && (self.state.active, self.state.tabs.len()) != before {
-            self.after_tab_change(window, cx);
+            self.timed_tab_change(window, cx);
         }
     }
 
@@ -524,6 +556,10 @@ macro_rules! select_tab_actions {
 impl Render for BrowserWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = cx.palette().clone();
+        crate::perf::first_frame();
+        if let Some(started) = self.switch_started.take() {
+            crate::perf::log("tab_switch_frame", started.elapsed());
+        }
         let view = cx.entity();
 
         let tab_strip = self.tab_strip(cx);

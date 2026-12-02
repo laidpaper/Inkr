@@ -24,12 +24,12 @@ that makes the browser "lightweight" — engine memory is controlled by tab life
 ## Tasks
 
 ### 4.1 Measurement first
-- [ ] `scripts/measure-mem.ps1`: sums Working Set / Private Bytes for `vbrowser.exe` and its
+- [x] `scripts/measure-mem.ps1`: sums Working Set / Private Bytes for `vbrowser.exe` and its
       `msedgewebview2.exe` children (match by parent PID tree or by user data folder in the
       command line). Prints a table.
-- [ ] `tracing` spans: `startup` (main → first frame), `env_ready`, `first_navigation_complete`,
-      `tab_switch`. Log durations at `info!`.
-- [ ] Baseline numbers recorded in `plan/notes/perf.md` (1 tab, 10 tabs, 50 tabs) **before**
+- [x] `tracing` spans: `startup` (main → first frame), `env_ready`, `first_navigation_complete`,
+      `tab_switch`. Log durations at `info!`. _(As one `info` line each, `perf <name> ms=<n>`; `first_navigation_complete` became `first_page_load`, the load time of the first page, since "from main" mostly measured the script typing the URL.)_
+- [x] Baseline numbers recorded in `plan/notes/perf.md` (1 tab, 10 tabs, 50 tabs) **before**
       optimizing.
 
 ### 4.2 Lazy tabs

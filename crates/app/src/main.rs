@@ -4,7 +4,8 @@ mod actions;
 mod app_windows;
 mod browser_window;
 mod keymap;
-#[cfg(debug_assertions)]
+mod perf;
+#[cfg(any(debug_assertions, feature = "test-hook"))]
 mod test_hook;
 
 use gpui::{App, Application};
@@ -43,6 +44,7 @@ fn main() {
         std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1");
     }
 
+    perf::mark_start();
     let _log_guard = init_logging();
     tracing::info!("V-Browser starting");
 
@@ -55,7 +57,7 @@ fn main() {
             vbrowser_ui::find_bar::init(cx);
             keymap::bind(cx);
             app_windows::quit_when_last_closes(cx);
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "test-hook"))]
             test_hook::start(cx);
 
             if let Err(e) = app_windows::open(cx, None) {

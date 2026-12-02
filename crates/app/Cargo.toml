@@ -20,3 +20,8 @@ tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 futures.workspace = true
 dirs.workspace = true
+
+[features]
+# Lets the smoke and performance scripts drive a *release* build (the debug build always has it):
+# see src/test_hook.rs. Never part of a shipped build.
+test-hook = []

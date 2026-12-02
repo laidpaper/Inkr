@@ -19,6 +19,14 @@ $pages = @{
   "/tone" = Page "tone" "<h1>Tone</h1><script>addEventListener('click',()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.002;o.connect(g).connect(c.destination);o.start()},{once:true})</script>"
 }
 
+# A page of the weight of an ordinary article, different for every number: /p/7.
+function Article($n) {
+  $paragraphs = (1..1200 | ForEach-Object { "<p>Article $n, paragraph ${_}: the quick brown fox jumps over the lazy dog while the page keeps some text and a few <a href='/p/$_'>links</a> around.</p>" }) -join ""
+  $rows = (1..200 | ForEach-Object { "<tr><td>$_</td><td>row $_ of $n</td><td>" + ($_ * $n) + "</td></tr>" }) -join ""
+  return Page "p$n" ("<h1>Article $n</h1>$paragraphs<table>$rows</table>" +
+    "<script>window.data=Array.from({length:20000},(_,i)=>({i,s:'item '+i+' of $n'}))</script>")
+}
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
@@ -29,7 +37,10 @@ try {
     Add-Content -Path $Log -Value ("GET {0} cache-control={1}" -f $path, $context.Request.Headers["Cache-Control"])
     if ($path -eq "/quit") { $context.Response.Close(); break }
     $response = $context.Response
-    if ($pages.ContainsKey($path)) {
+    if ($path -match '^/p/(\d+)$') {
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes((Article ([int]$Matches[1])))
+      $response.ContentType = "text/html; charset=utf-8"
+    } elseif ($pages.ContainsKey($path)) {
       $bytes = [System.Text.Encoding]::UTF8.GetBytes($pages[$path])
       $response.ContentType = "text/html; charset=utf-8"
       # Cacheable, so that only a hard reload asks to bypass the cache.

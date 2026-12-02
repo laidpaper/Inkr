@@ -45,15 +45,33 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
+/// What a line asks for.
+enum Command {
+    Key(ShortcutKey),
+    /// `open <url>`: a background tab, as a link opened from the active tab would be.
+    OpenInBackground(String),
+}
+
+fn parse(text: &str) -> Option<Command> {
+    match text.strip_prefix("open ") {
+        Some(url) => Some(Command::OpenInBackground(url.trim().to_owned())),
+        None => ShortcutKey::from_stroke(text).map(Command::Key),
+    }
+}
+
 /// Runs a line: `ctrl-t` in the newest browser window, or `1:ctrl-t` in the oldest (2 the next,
-/// and so on).
+/// and so on). Either may be `open <url>` instead of a keystroke.
 fn run(line: &str, cx: &mut App) {
-    let (window, stroke) = match line.split_once(':') {
+    // A leading "<n>:" picks the window (a URL has a colon too).
+    let (window, stroke) = match line
+        .split_once(':')
+        .filter(|(n, _)| n.bytes().all(|b| b.is_ascii_digit()))
+    {
         Some((number, stroke)) => (number.parse::<usize>().ok(), stroke),
         None => (None, line),
     };
-    let Some(key) = ShortcutKey::from_stroke(stroke) else {
-        tracing::warn!(%stroke, "test hook: unknown keystroke");
+    let Some(command) = parse(stroke) else {
+        tracing::warn!(%stroke, "test hook: unknown command");
         return;
     };
     let windows = app_windows::browser_windows(cx);
@@ -67,8 +85,11 @@ fn run(line: &str, cx: &mut App) {
     let result = handle.update(cx, |root, window, cx| {
         let view: Result<Entity<BrowserWindow>, _> = root.view().clone().downcast();
         if let Ok(view) = view {
-            tracing::debug!(%stroke, ?key, "test hook");
-            view.update(cx, |this, cx| this.run_shortcut(key, window, cx));
+            tracing::debug!(%stroke, "test hook");
+            view.update(cx, |this, cx| match command {
+                Command::Key(key) => this.run_shortcut(key, window, cx),
+                Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
+            });
         }
     });
     if let Err(e) = result {

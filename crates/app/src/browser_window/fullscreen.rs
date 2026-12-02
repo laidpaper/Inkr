@@ -72,8 +72,8 @@ impl BrowserWindow {
 
 /// The smoke scripts must not throw a window over the user's screen.
 fn keep_window_in_place() -> bool {
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
     return crate::test_hook::active();
-    #[cfg(not(debug_assertions))]
+    #[cfg(not(any(debug_assertions, feature = "test-hook")))]
     false
 }

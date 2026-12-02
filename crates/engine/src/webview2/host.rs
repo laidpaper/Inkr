@@ -37,6 +37,8 @@ struct HostInner {
     sender: UnboundedSender<TabEvent>,
     parent: HWND,
     env: EnvState,
+    /// When creation of the environment started, for the `env_ready` timing.
+    created: std::time::Instant,
 }
 
 enum EnvState {
@@ -61,6 +63,7 @@ impl EngineHost {
             sender,
             parent,
             env: EnvState::Creating(Vec::new()),
+            created: std::time::Instant::now(),
         }));
         create_environment(user_data_dir, Rc::downgrade(&inner))?;
         Ok(Self { inner })
@@ -159,7 +162,10 @@ fn create_environment(
 }
 
 fn on_environment_ready(host: &Rc<RefCell<HostInner>>, env: ICoreWebView2Environment) {
-    tracing::info!("WebView2 environment ready");
+    tracing::info!(
+        "perf env_ready ms={:.1}",
+        host.borrow().created.elapsed().as_secs_f64() * 1000.0
+    );
     let (waiting, parent) = {
         let mut inner = host.borrow_mut();
         let previous = std::mem::replace(&mut inner.env, EnvState::Ready(env.clone()));
