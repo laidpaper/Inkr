@@ -83,7 +83,10 @@ Check "tab 1           -> HTCLIENT"     ((HitCode 120 26) -eq 1)
 Check "top resize band -> HTTOP"        ((HitCode 700 1) -eq 12)
 
 "--- circle colors (PrintWindow pixel at the circle centers)"
-# The window is parked and never activated, so GPUI treats it as inactive: grey circles.
+# Make sure the window counts as inactive (Windows may have given it the foreground when the
+# user was idle): grey circles.
+[N]::PostMessage($h, 0x6, [IntPtr]0, [IntPtr]::Zero) | Out-Null   # WM_ACTIVATE / WA_INACTIVE
+Start-Sleep -Milliseconds 900
 Settle 700 26
 $grey = Pixel $maxX $y
 Check "inactive window: circles are grey ($grey)" ($grey -eq (Pixel $closeX $y))
