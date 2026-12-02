@@ -7,15 +7,21 @@ pub const INTERNAL_SCHEME: &str = "inkr://";
 pub enum InternalPage {
     History,
     Bookmarks,
+    ClearData,
 }
 
 impl InternalPage {
-    pub const ALL: [InternalPage; 2] = [InternalPage::History, InternalPage::Bookmarks];
+    pub const ALL: [InternalPage; 3] = [
+        InternalPage::History,
+        InternalPage::Bookmarks,
+        InternalPage::ClearData,
+    ];
 
     pub fn url(self) -> &'static str {
         match self {
             InternalPage::History => "inkr://history",
             InternalPage::Bookmarks => "inkr://bookmarks",
+            InternalPage::ClearData => "inkr://clear-data",
         }
     }
 
@@ -24,6 +30,7 @@ impl InternalPage {
         match self {
             InternalPage::History => "History",
             InternalPage::Bookmarks => "Bookmarks",
+            InternalPage::ClearData => "Clear browsing data",
         }
     }
 }

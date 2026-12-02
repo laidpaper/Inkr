@@ -32,6 +32,7 @@ pub enum ShortcutKey {
     Fullscreen,
     NewWindow,
     NewPrivateWindow,
+    ClearData,
 }
 
 /// Keystrokes in GPUI's format (`ctrl-shift-t`, `alt-left`, `f6`, …), lower-case.
@@ -69,6 +70,7 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::Fullscreen, &["f11"]),
     (ShortcutKey::NewWindow, &["ctrl-n"]),
     (ShortcutKey::NewPrivateWindow, &["ctrl-shift-n"]),
+    (ShortcutKey::ClearData, &["ctrl-shift-delete"]),
 ];
 
 /// A key going down, as the engine sees it while the page has focus: a Windows virtual-key code
@@ -95,6 +97,7 @@ fn key_name(vk: u32) -> Option<String> {
         0x22 => "pagedown".to_owned(),
         0x25 => "left".to_owned(),
         0x27 => "right".to_owned(),
+        0x2E => "delete".to_owned(),
         0x6B => "+".to_owned(),
         0x6D | 0xBD => "-".to_owned(),
         0xBB => "=".to_owned(),
@@ -172,6 +175,7 @@ impl ShortcutKey {
                 | K::BookmarkManager
                 | K::NewWindow
                 | K::NewPrivateWindow
+                | K::ClearData
                 | K::Fullscreen
         )
     }
@@ -188,6 +192,7 @@ impl ShortcutKey {
                 | K::ViewSource
                 | K::NewWindow
                 | K::NewPrivateWindow
+                | K::ClearData
                 | K::Fullscreen
         )
     }
@@ -233,6 +238,8 @@ mod tests {
             (0xBD, "c", Some(K::ZoomOut)),      // Ctrl+-
             (0x30, "c", Some(K::ZoomReset)),    // Ctrl+0
             (0x7A, "", Some(K::Fullscreen)),    // F11
+            (0x2E, "cs", Some(K::ClearData)),   // Ctrl+Shift+Delete
+            (0x2E, "s", None),                  // Shift+Delete stays with the page
             // Not shortcuts: plain typing, missing or extra modifiers, AltGr, unknown keys.
             (0x54, "", None),
             (0x54, "s", None),

@@ -65,6 +65,7 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::Fullscreen => Box::new(a::ToggleFullscreen),
         K::NewWindow => Box::new(a::NewWindow),
         K::NewPrivateWindow => Box::new(a::NewPrivateWindow),
+        K::ClearData => Box::new(a::OpenClearData),
         K::SelectTab(_) => return None,
     })
 }

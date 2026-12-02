@@ -16,6 +16,7 @@ use inkr_core::{
 use inkr_engine::{EngineHost, EngineOptions, PageHandle, PageView as _};
 use inkr_ui::{
     bookmarks_page::BookmarksPage,
+    clear_data_page::ClearDataPage,
     find_bar::FindBar,
     history_page::HistoryPage,
     omnibox::{Omnibox, OmniboxEvent},
@@ -34,6 +35,7 @@ use crate::{
 
 mod app_menu;
 mod bookmarks;
+mod clear_data;
 mod find;
 mod fullscreen;
 mod history;
@@ -68,6 +70,9 @@ pub struct BrowserWindow {
     history_page: Entity<HistoryPage>,
     bookmarks: Entity<crate::bookmarks::Bookmarks>,
     bookmarks_page: Entity<BookmarksPage>,
+    clear_data_page: Entity<ClearDataPage>,
+    /// The page that is clearing browsing data, while it does.
+    clearing: Option<PageHandle>,
     suggest: suggest::Suggest,
     /// What the history page is searching for.
     history_query: String,
@@ -105,6 +110,7 @@ impl BrowserWindow {
         let history_page = cx.new(|cx| HistoryPage::new(window, cx));
         let bookmarks = bookmarks::model(cx);
         let bookmarks_page = cx.new(|cx| BookmarksPage::new(window, cx));
+        let clear_data_page = cx.new(|_| ClearDataPage::default());
         let focus_handle = cx.focus_handle();
 
         let blank = || {
@@ -150,6 +156,7 @@ impl BrowserWindow {
             cx.subscribe_in(&find_bar, window, Self::on_find_event),
             cx.subscribe_in(&history_page, window, Self::on_history_event),
             cx.subscribe_in(&bookmarks_page, window, Self::on_bookmarks_page_event),
+            cx.subscribe(&clear_data_page, Self::on_clear_data_event),
             cx.observe_in(&bookmarks, window, |this, _, window, cx| {
                 this.bookmarks_changed(window, cx)
             }),
@@ -203,6 +210,8 @@ impl BrowserWindow {
             history_page,
             bookmarks,
             bookmarks_page,
+            clear_data_page,
+            clearing: None,
             suggest: Default::default(),
             history_query: String::new(),
             awaiting_session,
@@ -292,6 +301,9 @@ impl BrowserWindow {
             page.close();
         }
         self.pages.clear();
+        if let Some(page) = self.clearing.take() {
+            page.close();
+        }
     }
 
     fn active_page(&self) -> Option<&PageHandle> {
@@ -314,6 +326,10 @@ impl BrowserWindow {
 
     fn on_tab_event(&mut self, event: TabEvent, window: &mut Window, cx: &mut Context<Self>) {
         let TabEvent { tab, event } = event;
+        if tab == clear_data::CLEARING_PAGE {
+            self.on_clearing_event(event, cx);
+            return;
+        }
         // An event for a tab that was closed while it was in flight.
         if !self.pages.contains_key(&tab) {
             tracing::debug!(?tab, "ignoring event for a closed tab");
@@ -518,6 +534,9 @@ impl BrowserWindow {
         match page {
             Some(InternalPage::History) => self.refresh_history(window, cx),
             Some(InternalPage::Bookmarks) => self.refresh_bookmarks_page(cx),
+            Some(InternalPage::ClearData) => {
+                self.clear_data_page.update(cx, |page, cx| page.reset(cx))
+            }
             None => {}
         }
     }
@@ -877,6 +896,7 @@ impl Render for BrowserWindow {
             match internal_page(&tab.url) {
                 Some(InternalPage::History) => self.history_page.clone().into_any_element(),
                 Some(InternalPage::Bookmarks) => self.bookmarks_page.clone().into_any_element(),
+                Some(InternalPage::ClearData) => self.clear_data_page.clone().into_any_element(),
                 None => message_page(
                     &p,
                     "No such page",
@@ -957,6 +977,9 @@ impl Render for BrowserWindow {
             )
             .on_action(cx.listener(|this, _: &OpenBookmarkManager, window, cx| {
                 this.open_internal(InternalPage::Bookmarks, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &OpenClearData, window, cx| {
+                this.open_internal(InternalPage::ClearData, window, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| {
                 this.open_internal(InternalPage::History, window, cx)

@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
-use inkr_core::{EngineEvent, PageFilter, RectI32, TabEvent, TabId};
+use inkr_core::{ClearRequest, EngineEvent, PageFilter, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
     ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler,
@@ -20,7 +20,7 @@ use windows::{
 };
 
 use super::{
-    blocking,
+    blocking, clear_data,
     find::Finder,
     handlers::{self, Tokens},
     util::hstring,
@@ -102,6 +102,7 @@ enum Cmd {
     CaptureEscape(bool),
     SetMuted(bool),
     Suspend,
+    ClearData(ClearRequest),
     Focus,
 }
 
@@ -244,6 +245,9 @@ impl PageView for PageHandle {
     fn open_dev_tools(&self) {
         self.send(Cmd::OpenDevTools);
     }
+    fn clear_browsing_data(&self, request: ClearRequest) {
+        self.send(Cmd::ClearData(request));
+    }
     fn print(&self) {
         self.send(Cmd::Print);
     }
@@ -333,6 +337,10 @@ fn run(page: &Live, cmd: Cmd) {
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
             Cmd::SetVisible(v) => set_visible(webview, controller, *v, tab, sender),
             Cmd::Suspend => suspend(webview, tab, sender),
+            Cmd::ClearData(request) => {
+                clear_data::clear(webview, *request, tab, sender);
+                Ok(())
+            }
             Cmd::SetZoom(factor) => controller.SetZoomFactor(*factor),
             Cmd::Find(term) => with_finder(&|f| f.start(term)),
             Cmd::FindStep { forward } => with_finder(&|f| f.step(*forward)),

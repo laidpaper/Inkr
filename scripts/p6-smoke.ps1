@@ -144,11 +144,34 @@ try {
   Check "the first profile keeps its own login" (WaitTitle "^who \[user=normal\].*\(Default\)" 15)
   Close-Child $second | Out-Null
 
-  "--- tracking parameters are left alone unless asked for"
+  "--- 6.7 clear browsing data"
+  Send-Key "go $base/who"
+  Check "signed in before clearing" (WaitTitle "^who \[user=normal\]" 15)
+  Start-Sleep -Seconds 1
+  Send-Key "ctrl-shift-delete"
+  Check "Ctrl+Shift+Delete opens the page" (WaitTitle "^Clear browsing data" 5)
+  Start-Sleep -Seconds 1
+  Capture "p6-clear"
+  Click 420 477   # Clear data: the last hour, history, cookies and cache
+  Check "the engine finishes clearing" (WaitLog "browsing data cleared" 30)
+  Start-Sleep -Seconds 1
+  Capture "p6-cleared"
+  Check "the history is empty" ((DumpNumber "history") -eq 0)
+  Send-Key "go $base/who"
+  Check "the login is gone" (WaitTitle "^who \[\]" 15)
+
+  "--- 6.8 link trackers"
   Send-Key "go $base/two?utm_source=x"
   Check "the page loads" (WaitTitle "^two " 15)
+  Start-Sleep -Seconds 1
+  Check "tracking parameters are left alone unless asked for" ((Dump) -match "/two\?utm_source=x")
   Check "the shield starts again from nothing" ((ShieldState) -match "blocked: 0")
-
+  Open-MenuRow 8 3   # the last row: Remove link trackers
+  Start-Sleep -Milliseconds 500
+  Send-Key "go $base/who?utm_source=x&fbclid=y&keep=1"
+  Check "once asked, the page loads" (WaitTitle "^who " 15)
+  Start-Sleep -Seconds 1
+  Check "the tracking parameters are removed, the rest stays" ((Dump) -match "/who\?keep=1")
   Stop-App
 } finally {
   try { Invoke-WebRequest "$base/quit" -UseBasicParsing | Out-Null } catch {}

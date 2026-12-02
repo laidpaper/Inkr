@@ -36,6 +36,7 @@ gpui::actions!(
         ViewSource,
         NewWindow,
         NewPrivateWindow,
+        OpenClearData,
         ToggleFullscreen,
     ]
 );

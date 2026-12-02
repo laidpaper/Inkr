@@ -1,5 +1,6 @@
 //! Pure domain model (no GPUI / Windows dependencies).
 
+mod clear_data;
 mod datefmt;
 mod events;
 mod filtering;
@@ -15,6 +16,7 @@ mod tab;
 pub mod url_input;
 mod zoom;
 
+pub use clear_data::{ClearKinds, ClearPeriod, ClearRequest};
 pub use datefmt::{
     civil_from_days, day_label, day_start_ms, days_from_civil, local_day, time_label,
 };

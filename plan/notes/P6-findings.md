@@ -27,3 +27,11 @@
   are kept (asked for explicitly).
 - Scripted runs: a started process gets its own command file and log
   (`<commands>.<profile>[.private][.log]`).
+
+## 6.7–6.8 Clearing data and privacy defaults
+- `inkr://clear-data` is a page like history. Our database is cleared directly; the engine's data
+  through a page made for the purpose (id `TabId(u64::MAX)`, never shown, closed when done), because
+  the page in front may be an internal one with no engine behind it.
+- Clearing history also empties the list Ctrl+Shift+T reopens from. Bookmarks are never touched.
+- "Remove link trackers" is a switch in the browser menu, off by default. A navigation that carries
+  a body (a form being sent) is left alone.

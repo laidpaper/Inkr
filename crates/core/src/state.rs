@@ -321,6 +321,11 @@ impl BrowserState {
 
     /// Applies an engine event to the tab it belongs to. Events for a tab that no longer exists
     /// (it was closed while the event was in flight) are ignored.
+    /// Drops what Ctrl+Shift+T could bring back (the history was cleared).
+    pub fn forget_closed_tabs(&mut self) {
+        self.closed_stack.clear();
+    }
+
     pub fn apply(&mut self, tab: TabId, event: &EngineEvent) {
         let Some(tab) = self.tab_mut(tab) else {
             return;
@@ -368,6 +373,7 @@ impl BrowserState {
             EngineEvent::BlockedCountChanged(count) => tab.blocked = *count,
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
+            | EngineEvent::BrowsingDataCleared { .. }
             | EngineEvent::CloseRequested
             | EngineEvent::OpenLinkInNewTab(_)
             | EngineEvent::FindResult { .. }

@@ -11,7 +11,7 @@ pub use webview2::{
     popup::show_without_activating,
 };
 
-use inkr_core::RectI32;
+use inkr_core::{ClearRequest, RectI32};
 
 /// One live page (one per tab). Implemented by [`PageHandle`], which queues commands issued before
 /// the page exists and replays them in order once it does.
@@ -34,6 +34,9 @@ pub trait PageView {
     fn stop_find(&self);
     /// Opens the developer tools in their own window.
     fn open_dev_tools(&self);
+    /// Forgets the profile's cookies, caches and so on; ends with
+    /// [`EngineEvent::BrowsingDataCleared`].
+    fn clear_browsing_data(&self, request: ClearRequest);
     /// Shows the print preview.
     fn print(&self);
     /// Ends a page element's fullscreen, if there is one.

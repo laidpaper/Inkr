@@ -53,14 +53,16 @@ windows, clear browsing data.
 - [x] No history/session writes from private windows. Distinct dark chrome color.
 
 ### 6.7 Clear browsing data
-- [ ] Dialog: time range + kinds (history, cookies & site data, cache, downloads list).
-- [ ] Engine side: `ICoreWebView2Profile2::ClearBrowsingDataInTimeRange` with the matching
+- [x] Dialog: time range + kinds (history, cookies & site data, cache, downloads list).
+      _A page, `inkr://clear-data` (Ctrl+Shift+Delete), not a dialog._
+- [x] Engine side: `ICoreWebView2Profile2::ClearBrowsingDataInTimeRange` with the matching
       `COREWEBVIEW2_BROWSING_DATA_KINDS`. Our side: delete from SQLite.
 
 ### 6.8 Privacy defaults
-- [ ] Our app sends no telemetry. Document it.
-- [ ] Consider disabling SmartScreen? **No** — keep it on (safety); make it a setting only.
-- [ ] Tracking-param stripping on navigation (`utm_*`, `fbclid`, `gclid`) — optional setting.
+- [x] Our app sends no telemetry. Document it. _(`PRIVACY.md`)_
+- [x] Consider disabling SmartScreen? **No** — keep it on (safety); make it a setting only.
+      _Left on; the setting itself waits for the settings page (P8)._
+- [x] Tracking-param stripping on navigation (`utm_*`, `fbclid`, `gclid`) — optional setting.
 
 ## Acceptance
 - [ ] Ad-heavy news site loads with ads blocked; shield shows count; toggling off shows ads.

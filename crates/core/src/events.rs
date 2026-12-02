@@ -46,6 +46,10 @@ pub enum EngineEvent {
     /// The page started or stopped playing sound.
     AudibleChanged(bool),
     MutedChanged(bool),
+    /// Clearing browsing data finished; `error` says why if it did not work.
+    BrowsingDataCleared {
+        error: Option<String>,
+    },
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).

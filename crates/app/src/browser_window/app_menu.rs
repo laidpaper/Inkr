@@ -16,6 +16,7 @@ enum Command {
     NewProfile,
     History,
     Bookmarks,
+    ClearData,
     ToggleStripTracking,
 }
 
@@ -77,6 +78,7 @@ impl BrowserWindow {
         entries.push((item("New profile", false), Command::NewProfile));
         entries.push((item("History", true), Command::History));
         entries.push((item("Bookmarks", false), Command::Bookmarks));
+        entries.push((item("Clear browsing data", false), Command::ClearData));
         let strip = if shields::strips_tracking(cx) {
             "✓ Remove link trackers"
         } else {
@@ -120,6 +122,7 @@ impl BrowserWindow {
             }
             Command::History => self.open_internal(InternalPage::History, window, cx),
             Command::Bookmarks => self.open_internal(InternalPage::Bookmarks, window, cx),
+            Command::ClearData => self.open_internal(InternalPage::ClearData, window, cx),
             Command::ToggleStripTracking => {
                 shields::set_strips_tracking(cx, !shields::strips_tracking(cx));
             }
