@@ -1,0 +1,10 @@
+[package]
+name = "inkr-storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+futures.workspace = true
+rusqlite = { version = "0.43.0", features = ["bundled"] }

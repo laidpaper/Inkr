@@ -6,11 +6,11 @@ per-site zoom.
 ## Tasks
 
 ### 5.1 Storage crate
-- [ ] `crates/storage` with `rusqlite` (`bundled`). DB at
+- [x] `crates/storage` with `rusqlite` (`bundled`). DB at
       `%LOCALAPPDATA%\Inkr\Profiles\<profile>\inkr.db`.
-- [ ] `PRAGMA journal_mode=WAL; synchronous=NORMAL;`.
-- [ ] Simple migration system: `user_version` pragma + ordered SQL migrations in code.
-- [ ] All DB access on a **dedicated background thread** (`std::thread` + channel of commands
+- [x] `PRAGMA journal_mode=WAL; synchronous=NORMAL;`.
+- [x] Simple migration system: `user_version` pragma + ordered SQL migrations in code.
+- [x] All DB access on a **dedicated background thread** (`std::thread` + channel of commands
       with oneshot replies). UI never blocks on SQLite.
 
 ### 5.2 Schema (v1)
