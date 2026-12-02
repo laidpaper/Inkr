@@ -49,9 +49,8 @@ starting it.
 - Import bookmarks from Chrome/Edge (`Bookmarks` JSON; needs a file picker).
 
 ## From P6
-- Generic element hiding by class/id (a page script collects names, Rust answers with selectors).
-- Scriptlets and `$redirect`: download uBlock's resource files and give them to the filter engine.
-- Element hiding inside frames; optional uBlock filter lists.
+- Real scriptlets and uBlock's lists (waiting on `decisions/ADR-009`); `$redirect` resources.
+- Element hiding inside frames.
 - Rename, recolor and delete profiles; a SmartScreen setting; a settings home for "Remove link
   trackers" (P8).
 - One process asking another to open a window, so picking an open profile reuses its process.

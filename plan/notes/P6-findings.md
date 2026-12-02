@@ -36,6 +36,22 @@
 - "Remove link trackers" is a switch in the browser menu, off by default. A navigation that carries
   a body (a form being sent) is left alone.
 
+## Generic hiding, scriptlets, the global switch (2026-12-03)
+- Generic hiding: `blocker/src/collector.js` reports new class names and ids through
+  `chrome.webview.postMessage`; Rust answers with a style (`hidden_class_id_selectors`). Top-level
+  document only. A page can send such messages itself and gets nothing but list selectors.
+- Scriptlets are registered with `AddScriptToExecuteOnDocumentCreated` at `NavigationStarting`,
+  wrapped in a host-name check, and replaced at the next navigation. Registration is asynchronous;
+  on the local test server it was in place before the page's first script, but WebView2 does not
+  promise that.
+- "Block ads and trackers" is kept in `kv` (`blocking_off`). Other running processes (profiles) read
+  it at their next start. A private process does not save it.
+- Test trap: a click that misses the shield onto the profile chip opens the browser menu and can
+  start a private window, whose process then keeps `run-hidden.ps1`'s output file open; later runs
+  reprint the old output within a second. `p6-smoke` now stops such processes.
+- dailymail.co.uk with the saved real lists: 22 requests refused, page looks intact. The load-time
+  budget was not re-measured after these changes.
+
 ## Verification state (2026-12-02)
 - `scripts/p6-smoke.ps1` passes, and so do the tabs, p3, windows, p5 and lifecycle scripts (p3's
   click on the zoom badge moved: the shield now sits between it and the star).

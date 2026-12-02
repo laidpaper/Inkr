@@ -17,6 +17,7 @@ enum Command {
     History,
     Bookmarks,
     ClearData,
+    ToggleBlocking,
     ToggleStripTracking,
 }
 
@@ -79,12 +80,18 @@ impl BrowserWindow {
         entries.push((item("History", true), Command::History));
         entries.push((item("Bookmarks", false), Command::Bookmarks));
         entries.push((item("Clear browsing data", false), Command::ClearData));
+        let blocking = if shields::is_on(cx) {
+            "✓ Block ads and trackers"
+        } else {
+            "Block ads and trackers"
+        };
+        entries.push((item(blocking, true), Command::ToggleBlocking));
         let strip = if shields::strips_tracking(cx) {
             "✓ Remove link trackers"
         } else {
             "Remove link trackers"
         };
-        entries.push((item(strip, true), Command::ToggleStripTracking));
+        entries.push((item(strip, false), Command::ToggleStripTracking));
 
         let (items, commands): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
         let at = point(
@@ -123,6 +130,7 @@ impl BrowserWindow {
             Command::History => self.open_internal(InternalPage::History, window, cx),
             Command::Bookmarks => self.open_internal(InternalPage::Bookmarks, window, cx),
             Command::ClearData => self.open_internal(InternalPage::ClearData, window, cx),
+            Command::ToggleBlocking => self.set_blocking(!shields::is_on(cx), window, cx),
             Command::ToggleStripTracking => {
                 shields::set_strips_tracking(cx, !shields::strips_tracking(cx));
             }

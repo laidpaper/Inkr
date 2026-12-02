@@ -33,13 +33,16 @@ windows, clear browsing data.
 - [ ] On `NavigationStarting`/`DOMContentLoaded`, get cosmetic resources for the URL
       (`url_cosmetic_resources`) and inject CSS hiding rules + scriptlets via
       `AddScriptToExecuteOnDocumentCreated` / `ExecuteScript`.
-      _Element hiding done; scriptlets need uBlock resource files (`notes/P6-findings.md`)._
-- [ ] _(follow-up, `backlog.md`)_ Generic hide rules: inject a small script that collects class/id names and asks Rust via
+      _Element hiding done. Scriptlets: the injection works (tested with a local resource file); real
+      ones are not downloaded yet, see `decisions/ADR-009`._
+- [x] Generic hide rules: inject a small script that collects class/id names and asks Rust via
       `postMessage` → `hidden_class_id_selectors` → returns CSS. (Can be a follow-up.)
 
 ### 6.4 Per-site controls
 - [x] Shield popup (ADR-004 popup window): blocked count, toggle "Block on this site"
       (persist in `site_settings.adblock_enabled`), reload on change.
+- [x] Added 2026-12-03: a switch for blocking as a whole ("Block ads and trackers" in the browser
+      menu; the shield offers to switch it back on).
 
 ### 6.5 Profiles
 - [x] A profile = its own user data folder + its own SQLite DB + settings.

@@ -204,6 +204,11 @@ pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
         .collect()
 }
 
+/// `INKR_SCRIPTLETS`: a resources file for the scriptlet rules of a scripted run.
+pub fn scriptlet_resources() -> Option<PathBuf> {
+    std::env::var_os("INKR_SCRIPTLETS").map(PathBuf::from)
+}
+
 /// `INKR_NO_FILTER=1`: requests are not even looked at, to measure what looking costs.
 pub fn filtering_off() -> bool {
     std::env::var_os("INKR_NO_FILTER").is_some()

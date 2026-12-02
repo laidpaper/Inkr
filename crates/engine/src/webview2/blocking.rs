@@ -1,6 +1,7 @@
 //! Content filtering for one page (ADR-007): every request is shown to the app's `PageFilter` and
-//! refused if it says so, the filter's script runs in each new document, and a navigation may be
-//! rewritten. Callbacks only ask the filter and send events.
+//! refused if it says so, the filter's scripts run in each new document (and may report back
+//! through web messages), and a navigation may be rewritten. Callbacks only ask the filter and send
+//! events.
 
 use std::{
     cell::{Cell, RefCell},
@@ -10,9 +11,10 @@ use std::{
 use futures::channel::mpsc::UnboundedSender;
 use inkr_core::{EngineEvent, PageFilter, ResourceKind, TabEvent, TabId};
 use webview2_com::{
-    ContentLoadingEventHandler, ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContentLoadingEventHandler,
+    ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
-    WebResourceRequestedEventHandler,
+    WebMessageReceivedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::core::Interface;
 
@@ -26,6 +28,7 @@ pub(super) struct Tokens {
     source: Option<i64>,
     completed: Option<i64>,
     content: Option<i64>,
+    message: Option<i64>,
 }
 
 impl Tokens {
@@ -48,6 +51,9 @@ impl Tokens {
             if let Some(token) = self.content {
                 let _ = webview.remove_ContentLoading(token);
             }
+            if let Some(token) = self.message {
+                let _ = webview.remove_WebMessageReceived(token);
+            }
         }
     }
 }
@@ -61,6 +67,66 @@ struct Page {
     url: RefCell<String>,
     /// Requests refused since the page's document started loading.
     blocked: Cell<u32>,
+    early: Rc<EarlyScript>,
+}
+
+/// The script registered to run before a new document's own scripts. Registering is asynchronous,
+/// so each registration is numbered: one that finishes after a newer navigation is taken out again.
+#[derive(Default)]
+struct EarlyScript {
+    latest: Cell<u64>,
+    id: RefCell<Option<String>>,
+}
+
+fn remove_early_script(webview: &ICoreWebView2, id: &str) {
+    // SAFETY: live interface used on its creating thread; the string outlives the call.
+    if let Err(e) = unsafe { webview.RemoveScriptToExecuteOnDocumentCreated(&hstring(id)) } {
+        tracing::debug!(error = %e, "could not remove a document script");
+    }
+}
+
+/// Replaces the registered early script with `script` (or with nothing).
+fn set_early_script(
+    webview: &ICoreWebView2,
+    early: &Rc<EarlyScript>,
+    script: Option<String>,
+) -> windows::core::Result<()> {
+    let number = early.latest.get() + 1;
+    early.latest.set(number);
+    let old = early.id.borrow_mut().take();
+    if let Some(old) = old {
+        remove_early_script(webview, &old);
+    }
+    let Some(script) = script else {
+        return Ok(());
+    };
+    let early = early.clone();
+    let page = webview.clone();
+    let done =
+        AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, id| {
+            match result {
+                Ok(()) if early.latest.get() == number => *early.id.borrow_mut() = Some(id),
+                Ok(()) => remove_early_script(&page, &id),
+                Err(e) => tracing::debug!(error = %e, "could not add a document script"),
+            }
+            Ok(())
+        }));
+    // SAFETY: live interface used on its creating thread; the string outlives the call; the
+    // handler is ref-counted by COM.
+    unsafe { webview.AddScriptToExecuteOnDocumentCreated(&hstring(&script), &done) }
+}
+
+/// Runs `script` in the page's document.
+fn run_script(webview: &ICoreWebView2, script: &str) -> windows::core::Result<()> {
+    let done = ExecuteScriptCompletedHandler::create(Box::new(|result, _| {
+        if let Err(e) = result {
+            tracing::debug!(error = %e, "could not hide page elements");
+        }
+        Ok(())
+    }));
+    // SAFETY: live interface used on its creating thread; the string outlives the call; the
+    // handler is ref-counted by COM.
+    unsafe { webview.ExecuteScript(&hstring(script), &done) }
 }
 
 impl Page {
@@ -134,6 +200,7 @@ pub(super) fn register(
         filter,
         url: RefCell::new(String::new()),
         blocked: Cell::new(0),
+        early: Rc::default(),
     });
 
     // SAFETY (for the `add_*` calls below): handlers are ref-counted by COM; the interfaces are
@@ -165,6 +232,7 @@ pub(super) fn register(
                 return Ok(());
             }
         }
+        set_early_script(&webview, &state.early, state.filter.document_script(&url))?;
         *state.url.borrow_mut() = url;
         state.blocked.set(0);
         state.report();
@@ -207,21 +275,32 @@ pub(super) fn register(
         };
         // SAFETY: `webview` is live for this callback.
         let url = read_string(|p| unsafe { webview.Source(p) })?;
-        let Some(script) = state.filter.cosmetic_script(&url) else {
-            return Ok(());
-        };
-        let done = ExecuteScriptCompletedHandler::create(Box::new(|result, _| {
-            if let Err(e) = result {
-                tracing::debug!(error = %e, "could not hide page elements");
-            }
-            Ok(())
-        }));
-        // SAFETY: `webview` is live; the string outlives the call; the handler is ref-counted.
-        unsafe { webview.ExecuteScript(&hstring(&script), &done) }
+        match state.filter.cosmetic_script(&url) {
+            Some(script) => run_script(&webview, &script),
+            None => Ok(()),
+        }
     }));
     let mut token = 0i64;
     unsafe { webview.add_ContentLoading(&handler, &mut token)? };
     tokens.content = Some(token);
+
+    // What the page's scripts report back (top-level document only; frames are not listened to).
+    let state = page.clone();
+    let handler = WebMessageReceivedEventHandler::create(Box::new(move |webview, args| {
+        let (Some(webview), Some(args)) = (webview, args) else {
+            return Ok(());
+        };
+        // SAFETY (both reads): `args` is live for this callback.
+        let source = read_string(|p| unsafe { args.Source(p) })?;
+        let message = read_string(|p| unsafe { args.WebMessageAsJson(p) })?;
+        match state.filter.page_message(&source, &message) {
+            Some(script) => run_script(&webview, &script),
+            None => Ok(()),
+        }
+    }));
+    let mut token = 0i64;
+    unsafe { webview.add_WebMessageReceived(&handler, &mut token)? };
+    tokens.message = Some(token);
 
     let state = page.clone();
     let env = env.clone();

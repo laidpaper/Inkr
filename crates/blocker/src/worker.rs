@@ -13,7 +13,7 @@ use inkr_core::ResourceKind;
 
 use crate::{
     lists::{self, ListSource, Location},
-    matcher::{style_script, Matcher},
+    matcher::Matcher,
 };
 
 /// How often a running browser looks whether the lists have become old.
@@ -26,6 +26,8 @@ pub struct Config {
     /// Where the lists and the cached engine are kept.
     pub dir: PathBuf,
     pub sources: Vec<ListSource>,
+    /// The scripts scriptlet rules name ([`Matcher::use_resources`]), used if the file exists.
+    pub resources: Option<PathBuf>,
 }
 
 type Shared = Arc<RwLock<Option<Arc<Matcher>>>>;
@@ -84,15 +86,32 @@ impl Blocker {
             .is_some_and(|m| m.should_block(url, page_url, kind))
     }
 
-    /// The script that hides unwanted elements on `page_url`.
+    /// See [`Matcher::scriptlet_script`].
+    pub fn scriptlet_script(&self, page_url: &str) -> Option<String> {
+        self.matcher()?.scriptlet_script(page_url)
+    }
+
+    /// See [`Matcher::cosmetic_script`].
     pub fn cosmetic_script(&self, page_url: &str) -> Option<String> {
-        self.matcher()?
-            .cosmetic_css(page_url)
-            .map(|css| style_script(&css))
+        self.matcher()?.cosmetic_script(page_url)
+    }
+
+    /// See [`Matcher::answer`].
+    pub fn answer(&self, page_url: &str, message: &str) -> Option<String> {
+        self.matcher()?.answer(page_url, message)
     }
 }
 
-fn publish(shared: &Shared, matcher: Matcher) {
+fn publish(config: &Config, shared: &Shared, mut matcher: Matcher) {
+    if let Some(path) = config.resources.as_deref().filter(|p| p.is_file()) {
+        match std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|json| matcher.use_resources(&json).map_err(|e| e.to_string()))
+        {
+            Ok(count) => tracing::info!(count, "scriptlet resources loaded"),
+            Err(error) => tracing::warn!(%error, "scriptlet resources not loaded"),
+        }
+    }
     *shared.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(matcher));
 }
 
@@ -125,7 +144,7 @@ fn load_cache(config: &Config, shared: &Shared) {
         return;
     };
     if let Some(matcher) = Matcher::deserialize(&data) {
-        publish(shared, matcher);
+        publish(config, shared, matcher);
         tracing::info!(
             "perf filters_cache_loaded ms={:.1} bytes={}",
             started.elapsed().as_secs_f64() * 1000.0,
@@ -199,7 +218,7 @@ fn compile(config: &Config, shared: &Shared, paths: &[PathBuf]) {
     }
     let matcher = Matcher::compile(texts.iter().map(String::as_str));
     let data = matcher.serialize();
-    publish(shared, matcher);
+    publish(config, shared, matcher);
     tracing::info!(
         "perf filters_compiled ms={:.1} lists={}",
         started.elapsed().as_secs_f64() * 1000.0,
@@ -254,6 +273,7 @@ pub(crate) mod tests {
         std::fs::write(&list, "||ads.test^\nexample.test##.ad").expect("list");
         let config = Config {
             dir: dir.0.join("filters"),
+            resources: None,
             sources: vec![ListSource {
                 name: "test".into(),
                 location: Location::File(list.clone()),
@@ -297,6 +317,7 @@ pub(crate) mod tests {
         let shared = Shared::default();
         let config = Config {
             dir: dir.0.clone(),
+            resources: None,
             sources: vec![ListSource {
                 name: "absent".into(),
                 location: Location::File(dir.0.join("absent.txt")),

@@ -15,6 +15,7 @@ $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList @
 $base = "http://localhost:$port"
 Start-Sleep -Seconds 2
 $env:INKR_FILTER_LISTS = Join-Path $PSScriptRoot "fixtures\filters.txt"
+$env:INKR_SCRIPTLETS = Join-Path $PSScriptRoot "fixtures\scriptlets.json"
 
 function ShieldState() {
   Send-Key "dump"
@@ -73,6 +74,16 @@ try {
   $state = ShieldState
   Check "the shield counts 3 refused requests" ($state -match "on: true, blocked: 3")
   Capture "p6-blocked"
+
+  "--- 6.3 generic hiding and scriptlets"
+  Send-Key "go $base/generic"
+  Check "rules for every site hide by class and id, also what appears later" (WaitTitle "^generic ad=0 banner=0 late=0 content=40" 20)
+  Send-Key "go $base/scriptlet"
+  Check "a scriptlet runs before the page's first script" (WaitTitle "^scriptlet early=1" 20)
+  Send-Key "go http://127.0.0.1:$port/scriptlet"
+  Check "and only on the sites its rule names" (WaitTitle "^scriptlet early=0" 20)
+  Send-Key "go $base/ads"
+  Check "back on the ads page" (WaitTitle "^ads script=0 image=0 frame=0 box=0" 20)
 
   "--- 6.4 per-site control"
   # The shield sits left of the star; its menu has a summary, a separator and the switch.
@@ -160,13 +171,28 @@ try {
   Send-Key "go $base/who"
   Check "the login is gone" (WaitTitle "^who \[\]" 15)
 
+  "--- the switch for blocking as a whole"
+  Send-Key "go $base/ads"
+  Check "blocked to begin with" (WaitTitle "^ads script=0 image=0 frame=0 box=0" 20)
+  Open-MenuRow 8 3   # Block ads and trackers
+  Check "switched off, the page reloads with everything on it" (WaitTitle "^ads script=1 image=1 frame=1 box=80" 20)
+  Send-Key "go $base/scriptlet"
+  Check "scriptlets are off too" (WaitTitle "^scriptlet early=0" 20)
+  Send-Key "go $base/ads"
+  WaitTitle "^ads script=1" 20 | Out-Null
+  Capture "p6-before-switch"
+  Click 1085 71   # the shield sits further left: the profile chip is there by now
+  Capture "p6-shield-off" (Find-Popups)[0]
+  Click 100 74 (Find-Popups)[0]
+  Check "the shield can switch it on again" (WaitTitle "^ads script=0 image=0 frame=0 box=0" 20)
+
   "--- 6.8 link trackers"
   Send-Key "go $base/two?utm_source=x"
   Check "the page loads" (WaitTitle "^two " 15)
   Start-Sleep -Seconds 1
   Check "tracking parameters are left alone unless asked for" ((Dump) -match "/two\?utm_source=x")
   Check "the shield starts again from nothing" ((ShieldState) -match "blocked: 0")
-  Open-MenuRow 8 3   # the last row: Remove link trackers
+  Open-MenuRow 9 3   # the last row: Remove link trackers
   Start-Sleep -Milliseconds 500
   Send-Key "go $base/who?utm_source=x&fbclid=y&keep=1"
   Check "once asked, the page loads" (WaitTitle "^who " 15)
@@ -177,6 +203,12 @@ try {
   try { Invoke-WebRequest "$base/quit" -UseBasicParsing | Out-Null } catch {}
   if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
   if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force }
+  # Processes the app started (private windows, profiles) must not outlive a failed run: one would
+  # keep the output file open.
+  Get-CimInstance Win32_Process -Filter "Name='inkr.exe'" |
+    Where-Object { $_.ExecutablePath -like "$Repo\target\debug\*" -and $_.CommandLine -match "--profile" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   $env:INKR_FILTER_LISTS = $null
+  $env:INKR_SCRIPTLETS = $null
 }
 Finish

@@ -20,6 +20,12 @@ $pages = @{
   "/ads/frame" = "<script>parent.framed=1</script>"
   "/ads/tracker.js" = "window.tracked=1"
   "/ads/app.js" = "window.app=1"
+  # Generic hiding: elements named only by rules for every site, one of them added later.
+  "/generic" = "<!doctype html><title>loading</title><style>div{height:40px}</style><div class=generic-ad>a</div><div id=generic-banner>b</div><div class=content>c</div>" +
+    "<script>setTimeout(()=>{const d=document.createElement('div');d.className='late-ad';document.body.appendChild(d)},200);" +
+    "setTimeout(()=>{const h=s=>document.querySelector(s).offsetHeight;document.title='generic ad='+h('.generic-ad')+' banner='+h('#generic-banner')+' late='+h('.late-ad')+' content='+h('.content')},1500)</script>"
+  # Scriptlets: the first script of the page looks for what one should have left there.
+  "/scriptlet" = "<!doctype html><head><script>window.early=window.fromScriptlet||0</script><title>loading</title><script>addEventListener('load',()=>document.title='scriptlet early='+window.early)</script>"
   # Signing in and asking who is signed in (profiles and private browsing).
   "/login" = "<!doctype html><title>loading</title><script>document.cookie='user='+new URLSearchParams(location.search).get('as')+'; max-age=3600; path=/';document.title='signed in'</script>"
   "/who" = "<!doctype html><title>loading</title><script>document.title='who ['+document.cookie+']'</script>"

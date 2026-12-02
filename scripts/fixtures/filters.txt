@@ -3,3 +3,8 @@
 /banner/*$image
 /ads/frame$subdocument
 localhost,127.0.0.1##.ad-box
+! Generic: for every site.
+##.generic-ad
+###generic-banner
+##.late-ad
+localhost##+js(set-flag, fromScriptlet)

@@ -1,5 +1,5 @@
 //! Content filtering for the running app (ADR-007): the one blocker every window shares, plus the
-//! profile's choices (sites with blocking off, tracking-parameter stripping). All of it is kept in
+//! profile's choices (blocking off altogether or for some sites, tracking-parameter stripping). All of it is kept in
 //! memory, so a request never waits for the database.
 
 use std::{
@@ -20,9 +20,13 @@ use inkr_storage::queries;
 use crate::{data, profile};
 
 const STRIP_KEY: &str = "strip_tracking_params";
+/// Set to "1" when the user switched blocking off altogether.
+const OFF_KEY: &str = "blocking_off";
 
 pub struct Filter {
     blocker: Arc<Blocker>,
+    /// Blocking as a whole.
+    on: Cell<bool>,
     /// Hosts blocking is switched off for.
     exempt: RefCell<HashSet<String>>,
     strip: Cell<bool>,
@@ -30,7 +34,7 @@ pub struct Filter {
 
 impl Filter {
     fn is_exempt(&self, page_url: &str) -> bool {
-        host_of(page_url).is_some_and(|host| self.exempt.borrow().contains(&host))
+        !self.on.get() || host_of(page_url).is_some_and(|host| self.exempt.borrow().contains(&host))
     }
 }
 
@@ -39,11 +43,25 @@ impl PageFilter for Filter {
         !self.is_exempt(page_url) && self.blocker.should_block(url, page_url, kind)
     }
 
+    fn document_script(&self, page_url: &str) -> Option<String> {
+        if self.is_exempt(page_url) {
+            return None;
+        }
+        self.blocker.scriptlet_script(page_url)
+    }
+
     fn cosmetic_script(&self, page_url: &str) -> Option<String> {
         if self.is_exempt(page_url) {
             return None;
         }
         self.blocker.cosmetic_script(page_url)
+    }
+
+    fn page_message(&self, page_url: &str, json: &str) -> Option<String> {
+        if self.is_exempt(page_url) {
+            return None;
+        }
+        self.blocker.answer(page_url, json)
     }
 
     fn rewrite_navigation(&self, url: &str) -> Option<String> {
@@ -63,11 +81,15 @@ fn config() -> Option<Config> {
         return Some(Config {
             dir: data::root()?.join("filters"),
             sources: crate::test_hook::filter_lists(),
+            resources: crate::test_hook::scriptlet_resources(),
         });
     }
+    let dir = data::root()?.join("filters");
     Some(Config {
-        dir: data::root()?.join("filters"),
+        // Nothing puts this file there yet (where the scripts come from is undecided).
+        resources: Some(dir.join("resources.json")),
         sources: inkr_blocker::default_sources(),
+        dir,
     })
 }
 
@@ -78,11 +100,12 @@ pub fn init(cx: &mut App) {
         Some(config) => Blocker::start(config),
         None => Blocker::disabled(),
     };
-    let (exempt, strip) = data::storage(cx)
+    let (exempt, strip, off) = data::storage(cx)
         .call_blocking(|conn| {
             Ok((
                 queries::adblock_disabled_hosts(conn)?,
                 queries::kv_get(conn, STRIP_KEY)?,
+                queries::kv_get(conn, OFF_KEY)?,
             ))
         })
         .unwrap_or_else(|e| {
@@ -91,6 +114,7 @@ pub fn init(cx: &mut App) {
         });
     cx.set_global(Shields(Rc::new(Filter {
         blocker: Arc::new(blocker),
+        on: Cell::new(off.as_deref() != Some("1")),
         exempt: RefCell::new(exempt.into_iter().collect()),
         strip: Cell::new(strip.as_deref() == Some("1")),
     })));
@@ -106,7 +130,21 @@ pub fn is_ready(cx: &App) -> bool {
     cx.global::<Shields>().0.blocker.is_ready()
 }
 
-/// Whether blocking is on for `host`.
+/// Whether blocking is on at all.
+pub fn is_on(cx: &App) -> bool {
+    cx.global::<Shields>().0.on.get()
+}
+
+pub fn set_on(cx: &App, on: bool) {
+    cx.global::<Shields>().0.on.set(on);
+    tracing::info!(on, "content blocking changed altogether");
+    if profile::is_private() {
+        return;
+    }
+    data::storage(cx).run(move |conn| queries::kv_set(conn, OFF_KEY, if on { "0" } else { "1" }));
+}
+
+/// Whether blocking is on for `host` (when it is on at all).
 pub fn enabled_for(cx: &App, host: &str) -> bool {
     !cx.global::<Shields>().0.exempt.borrow().contains(host)
 }

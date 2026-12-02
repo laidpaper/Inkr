@@ -14,7 +14,7 @@ impl BrowserWindow {
         let tab = self.state.active_tab()?;
         let host = host_of(&tab.url)?;
         Some(Shield {
-            on: shields::enabled_for(cx, &host),
+            on: shields::is_on(cx) && shields::enabled_for(cx, &host),
             blocked: tab.blocked,
         })
     }
@@ -33,14 +33,19 @@ impl BrowserWindow {
         let Some(host) = self.state.active_tab().and_then(|t| host_of(&t.url)) else {
             return;
         };
-        let summary = if !shields::is_ready(cx) {
+        let everywhere = shields::is_on(cx);
+        let summary = if !everywhere {
+            "Ad blocking is off".to_owned()
+        } else if !shields::is_ready(cx) {
             "Filters are not loaded yet".to_owned()
         } else if !shield.on {
             "Blocking is off for this site".to_owned()
         } else {
             format!("{} blocked on this page", shield.blocked)
         };
-        let toggle = if shield.on {
+        let toggle = if !everywhere {
+            "Turn ad blocking on"
+        } else if shield.on {
             "Allow ads on this site"
         } else {
             "Block ads on this site"
@@ -64,9 +69,24 @@ impl BrowserWindow {
         );
         let turn_on = !shield.on;
         self.open_popup_menu(at, items, window, cx, move |this, _, window, cx| {
-            shields::set_enabled(cx, &host, turn_on);
-            this.with_active_page(|page| page.reload());
-            this.sync_chrome(window, cx);
+            if everywhere {
+                shields::set_enabled(cx, &host, turn_on);
+                this.reload_filtered(window, cx);
+            } else {
+                this.set_blocking(true, window, cx);
+            }
         });
+    }
+
+    /// The switch for blocking as a whole.
+    pub(super) fn set_blocking(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        shields::set_on(cx, on);
+        self.reload_filtered(window, cx);
+    }
+
+    /// Shows the page under the new rules.
+    fn reload_filtered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_active_page(|page| page.reload());
+        self.sync_chrome(window, cx);
     }
 }
