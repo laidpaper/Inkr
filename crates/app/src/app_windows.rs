@@ -6,13 +6,13 @@ use gpui::{
 };
 use gpui_component::Root;
 
-use crate::browser_window::BrowserWindow;
+use crate::{browser_window::BrowserWindow, session::Startup};
 
 /// How far a new window is offset from the one it was opened from.
 const CASCADE: f32 = 32.0;
 
-/// Opens a browser window with one new tab: at `bounds`, or centred.
-pub fn open(cx: &mut App, bounds: Option<Bounds<Pixels>>) -> anyhow::Result<()> {
+/// Opens a browser window: at `bounds`, or centred. `startup` says what it shows first.
+pub fn open(cx: &mut App, bounds: Option<Bounds<Pixels>>, startup: Startup) -> anyhow::Result<()> {
     let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, size(px(1280.), px(800.)), cx));
     cx.open_window(
         WindowOptions {
@@ -27,7 +27,7 @@ pub fn open(cx: &mut App, bounds: Option<Bounds<Pixels>>) -> anyhow::Result<()> 
             ..Default::default()
         },
         |window, cx| {
-            let view = cx.new(|cx| BrowserWindow::new(window, cx));
+            let view = cx.new(|cx| BrowserWindow::new(window, startup, cx));
             // gpui-component widgets (the omnibox `Input`) require its `Root` as the window's
             // first layer.
             cx.new(|cx| Root::new(view, window, cx))
@@ -65,4 +65,13 @@ pub fn quit_when_last_closes(cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// The place for the `index`-th window of a restored session: centred, each one a step further.
+pub fn cascaded_n(cx: &App, index: usize) -> Bounds<Pixels> {
+    let centred = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+    Bounds {
+        origin: centred.origin + point(px(CASCADE * index as f32), px(CASCADE * index as f32)),
+        size: centred.size,
+    }
 }

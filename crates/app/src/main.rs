@@ -7,6 +7,7 @@ mod browser_window;
 mod data;
 mod keymap;
 mod perf;
+mod session;
 #[cfg(any(debug_assertions, feature = "test-hook"))]
 mod test_hook;
 
@@ -56,6 +57,7 @@ fn main() {
             perf::stage("platform_ready");
             data::init(cx);
             bookmarks::init(cx);
+            session::init(cx);
             gpui_component::init(cx);
             inkr_ui::fonts::load(cx);
             inkr_ui::theme::init(cx);
@@ -66,12 +68,13 @@ fn main() {
             #[cfg(any(debug_assertions, feature = "test-hook"))]
             test_hook::start(cx);
 
-            if let Err(e) = app_windows::open(cx, None) {
+            if let Err(e) = app_windows::open(cx, None, session::Startup::AwaitSession) {
                 tracing::error!(error = %e, "failed to open main window");
                 cx.quit();
                 return;
             }
             perf::stage("window_opened");
+            session::restore_on_startup(cx);
             cx.activate(true);
         });
 }

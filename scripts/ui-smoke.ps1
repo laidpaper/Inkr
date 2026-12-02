@@ -12,6 +12,7 @@
 # cursor shape at the edges, behavior at other display scales.
 param([string]$Theme = "light")
 $Repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "window-find.ps1")
 $OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type -AssemblyName System.Drawing
@@ -41,7 +42,7 @@ $env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput (Join-Path $OutDir "run.log")
 $env:INKR_PROFILE_DIR = $null
 Start-Sleep -Seconds 8
-$p.Refresh(); $h = $p.MainWindowHandle
+$h = Wait-MainWindow $p
 # Park the window off-screen without activating it (SWP_NOZORDER | SWP_NOACTIVATE).
 [N]::SetWindowPos($h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
 Start-Sleep -Milliseconds 800

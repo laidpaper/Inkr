@@ -10,8 +10,8 @@ use inkr_core::{
     internal_page, is_internal_url,
     url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
     zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, InternalPage,
-    LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, DEFAULT_ZOOM,
-    NEW_TAB_URL,
+    LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, WindowSnapshot,
+    DEFAULT_ZOOM, NEW_TAB_URL,
 };
 use inkr_engine::{EngineHost, PageHandle, PageView as _};
 use inkr_ui::{
@@ -25,7 +25,11 @@ use inkr_ui::{
 };
 use raw_window_handle::HasWindowHandle;
 
-use crate::{actions::*, app_windows, keymap};
+use crate::{
+    actions::*,
+    app_windows, keymap,
+    session::{self, Startup},
+};
 
 mod bookmarks;
 mod find;
@@ -56,6 +60,10 @@ pub struct BrowserWindow {
     bookmarks_page: Entity<BookmarksPage>,
     /// What the history page is searching for.
     history_query: String,
+    /// The first window of a run has no pages until the saved session has been read.
+    awaiting_session: bool,
+    /// What was last reported to the saved session, to report only changes.
+    last_reported: Option<Option<WindowSnapshot>>,
     /// The tab the find bar is searching; the bar is shown while this is set.
     finding: Option<TabId>,
     /// When the last search was started (see `find.rs`).
@@ -78,7 +86,7 @@ pub struct BrowserWindow {
 }
 
 impl BrowserWindow {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, startup: Startup, cx: &mut Context<Self>) -> Self {
         theme::apply(window, cx);
 
         let omnibox = cx.new(|cx| Omnibox::new(window, cx));
@@ -88,8 +96,18 @@ impl BrowserWindow {
         let bookmarks_page = cx.new(|cx| BookmarksPage::new(window, cx));
         let focus_handle = cx.focus_handle();
 
-        let mut state = BrowserState::new();
-        state.open_tab(NEW_TAB_URL, None);
+        let blank = || {
+            let mut state = BrowserState::new();
+            state.open_tab(NEW_TAB_URL, None);
+            state
+        };
+        let awaiting_session = matches!(startup, Startup::AwaitSession);
+        let restored = match &startup {
+            Startup::Restore(snapshot) => BrowserState::from_snapshot(snapshot),
+            _ => None,
+        };
+        let from_session = restored.is_some();
+        let state = restored.unwrap_or_else(blank);
 
         let mut error = None;
         let engine = match create_engine(window) {
@@ -135,7 +153,11 @@ impl BrowserWindow {
 
         // Close the pages while the window they live in still exists.
         let view = cx.entity().downgrade();
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |window, cx| {
+            // The session keeps the last window to close (what the next start brings back).
+            let id = Window::window_handle(window).window_id().as_u64();
+            let last = app_windows::browser_windows(cx).len() <= 1;
+            session::model(cx).update(cx, |s, cx| s.window_closing(id, last, cx));
             if let Some(view) = view.upgrade() {
                 view.update(cx, |this, _| this.close_all_pages());
             }
@@ -144,10 +166,12 @@ impl BrowserWindow {
 
         // Like a fresh browser: start with the address bar ready for typing. Deferred because
         // the window's `Root` layer does not exist yet while this constructor runs.
-        cx.defer_in(window, |this, window, cx| {
-            this.omnibox
-                .update(cx, |omnibox, cx| omnibox.focus_and_select(window, cx));
-        });
+        if !from_session {
+            cx.defer_in(window, |this, window, cx| {
+                this.omnibox
+                    .update(cx, |omnibox, cx| omnibox.focus_and_select(window, cx));
+            });
+        }
 
         let mut this = Self {
             state,
@@ -162,6 +186,8 @@ impl BrowserWindow {
             bookmarks,
             bookmarks_page,
             history_query: String::new(),
+            awaiting_session,
+            last_reported: None,
             finding: None,
             searched_at: None,
             lifecycle_policy: crate::lifecycle_policy(),
@@ -186,6 +212,10 @@ impl BrowserWindow {
     /// one, closes pages whose tab is gone, then shows exactly the active tab's page. Every tab
     /// operation (open, close, reopen, switch) ends here.
     fn reconcile_pages(&mut self) {
+        // Until the saved session is known there is nothing to create pages for.
+        if self.awaiting_session {
+            return;
+        }
         if let Some(engine) = &self.engine {
             // A discarded tab has no page until it is activated.
             for tab in self
@@ -488,6 +518,49 @@ impl BrowserWindow {
         self.sync_chrome(window, cx);
     }
 
+    /// The first window of a run learns what to start with: the saved tabs, or (`None`, or when
+    /// something was typed already) a new tab. A window that is not waiting ignores this.
+    pub(crate) fn finish_startup(
+        &mut self,
+        saved: Option<WindowSnapshot>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.awaiting_session {
+            return;
+        }
+        self.awaiting_session = false;
+        let untouched = self.state.tabs.len() == 1
+            && self
+                .state
+                .active_tab()
+                .is_some_and(|t| t.url == NEW_TAB_URL && !t.loading);
+        if let Some(restored) = saved
+            .filter(|_| untouched)
+            .and_then(|s| BrowserState::from_snapshot(&s))
+        {
+            self.state = restored;
+            // The address bar was ready for typing; a restored window starts on its page.
+            window.focus(&self.focus_handle);
+        }
+        self.after_tab_change(window, cx);
+    }
+
+    /// Tells the saved session what this window holds, if that changed.
+    fn report_session(&mut self, window: &Window, cx: &mut Context<Self>) {
+        // Until the session has been read, a blank window must not overwrite it.
+        if self.awaiting_session {
+            return;
+        }
+        let snapshot = self.state.snapshot();
+        if self.last_reported.as_ref() == Some(&snapshot) {
+            return;
+        }
+        self.last_reported = Some(snapshot.clone());
+        let id = Window::window_handle(window).window_id().as_u64();
+        session::model(cx).update(cx, |s, cx| s.update_window(id, snapshot, cx));
+    }
+
     /// Pushes model state into the omnibox and the window title, and repaints.
     fn sync_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (url, title, zoom) = match self.state.active_tab() {
@@ -501,6 +574,7 @@ impl BrowserWindow {
             omnibox.set_bookmark(star, cx);
         });
         window.set_window_title(&format!("{title} — Inkr"));
+        self.report_session(window, cx);
         cx.notify();
     }
 
@@ -829,7 +903,7 @@ impl Render for BrowserWindow {
                 let bounds = app_windows::cascaded(window.bounds());
                 // Deferred: a window cannot be opened while this one is handling an event.
                 cx.defer(move |cx| {
-                    if let Err(e) = app_windows::open(cx, Some(bounds)) {
+                    if let Err(e) = app_windows::open(cx, Some(bounds), Startup::Blank) {
                         tracing::error!(error = %e, "failed to open a new window");
                     }
                 });

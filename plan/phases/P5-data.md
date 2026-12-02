@@ -47,11 +47,11 @@ CREATE VIRTUAL TABLE history_fts USING fts5(url, title, content='history', conte
 - [ ] Import from Chrome/Edge `Bookmarks` JSON file (backlog if time is short). _(Not done: it needs a file picker; moved to the backlog.)_
 
 ### 5.5 Session restore
-- [ ] Persist session (windows → tabs: url, title, pinned, active index, zoom) to `kv` as JSON,
+- [x] Persist session (windows → tabs: url, title, pinned, active index, zoom) to `kv` as JSON,
       debounced 2 s after changes and on clean exit.
-- [ ] On startup restore all tabs as **Discarded** except active (P4 lazy tabs).
-- [ ] Setting: "On startup: restore previous session / open new tab".
-- [ ] Crash safety: since writes are debounced, a crash loses ≤ 2 s.
+- [x] On startup restore all tabs as **Discarded** except active (P4 lazy tabs). _(`scripts/p5-smoke.ps1`: same tabs, order, pin and front tab after a restart; one page created, the others load when switched to.)_
+- [x] Setting: "On startup: restore previous session / open new tab". _(A `startup` value in `kv` (`new_tab` or anything else); the settings page that edits it comes with P8.)_
+- [x] Crash safety: since writes are debounced, a crash loses ≤ 2 s.
 
 ### 5.6 Omnibox suggestions
 - [ ] As user types: query `history_fts` + bookmarks (prefix match on host first, then FTS),
@@ -65,8 +65,8 @@ CREATE VIRTUAL TABLE history_fts USING fts5(url, title, content='history', conte
 - [ ] Save zoom per host in `site_settings`; apply on navigation to that host.
 
 ## Acceptance
-- [ ] Close and reopen browser → same tabs, same order, active tab loads, others load on click.
+- [x] Close and reopen browser → same tabs, same order, active tab loads, others load on click.
 - [ ] Typing `rus` suggests rust-lang.org after visiting it; Enter opens it.
-- [ ] Bookmark, see star filled, appears in bar and manager; survives restart.
-- [ ] History page search finds pages by title word.
+- [x] Bookmark, see star filled, appears in bar and manager; survives restart.
+- [x] History page search finds pages by title word.
 - [ ] `cargo test -p storage` passes (in-memory DB tests for every query).

@@ -65,3 +65,19 @@
 - Found: GPUI panics ("hover style already set") if an element gets `.hover(...)` twice.
 - Scripted runs (`p5-smoke.ps1`) cover: star, Ctrl+D both ways, bar toggle, new folder, rename, drag
   onto a folder, delete, a restart keeping everything, a bar folder menu.
+
+## 5.5 Session restore
+- `core::session` (`SessionSnapshot`, JSON, version 1; a newer version, damage or no tab = nothing
+  to restore) and `BrowserState::snapshot` / `from_snapshot`. Blank tabs are not saved. The front tab
+  is live, others `Discarded`; internal pages are live (they have no page to wait for).
+- `app::session` holds what every window last reported (in opening order) and writes it to `kv`
+  2 s after the last change (`save_soon`) and at once when the last window closes. The last window
+  stays in the saved session; other windows leave it when they close. `Startup::AwaitSession`: the
+  first window shows chrome only until the saved session has been read, so there is no flash of a
+  new tab.
+- **Scripted tests now run on a hidden desktop** (`scripts/run-hidden.ps1 <script>`): `CreateDesktop`
+  + `CreateProcess` with `lpDesktop`, so the app's window and menus never show on the user's screen.
+  Learned there: `Process.MainWindowHandle` can return an overlay window (so
+  `scripts/window-find.ps1` finds the window by class `Zed::Window`); GPUI logs "unable to get
+  cursor position" (no input desktop; harmless); a window that is never activated does not take
+  typed text, so `Start-App` posts WM_ACTIVATE / WM_SETFOCUS after the page is ready.

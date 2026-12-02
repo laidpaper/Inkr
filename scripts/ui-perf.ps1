@@ -27,8 +27,7 @@ $app = Start-Process $exe -PassThru
 $env:INKR_PROFILE_DIR = $null
 $env:INKR_TEST_COMMANDS = $null
 try {
-  $end = (Get-Date).AddSeconds(30)
-  do { Start-Sleep -Milliseconds 50; $app.Refresh(); $script:h = $app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
+  $script:h = Wait-MainWindow $app
   [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
   Start-Sleep -Seconds 3
   # One line per command, written at once: the hook reads them in order.

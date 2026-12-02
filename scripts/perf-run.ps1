@@ -61,8 +61,7 @@ $env:INKR_TEST_COMMANDS = $null
 $script:commands = $commands
 
 try {
-  $end = (Get-Date).AddSeconds(30)
-  do { Start-Sleep -Milliseconds 50; $app.Refresh(); $script:h = $app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
+  $script:h = Wait-MainWindow $app
   [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
   Start-Sleep -Seconds 3
   $idle = Get-MemorySnapshot $app.Id

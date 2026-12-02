@@ -10,6 +10,7 @@
 # Cannot prove (needs a real keyboard/mouse): Ctrl+T/Ctrl+Shift+T, a *real* click on a
 # target=_blank link, the cursor/focus feel.
 $Repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "window-find.ps1")
 $OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type -AssemblyName System.Drawing
@@ -36,7 +37,7 @@ $env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput $log
 $env:INKR_PROFILE_DIR = $null
 Start-Sleep -Seconds 8
-$p.Refresh(); $h = $p.MainWindowHandle
+$h = Wait-MainWindow $p
 [T]::SetWindowPos($h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null   # off-screen, no activate
 Start-Sleep -Milliseconds 800
 

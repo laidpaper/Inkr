@@ -1,5 +1,6 @@
 # Shared helpers for smoke scripts. Message-only: everything is posted to this app's own windows;
 # nothing moves the cursor, injects input or changes the user's keyboard state.
+. (Join-Path $PSScriptRoot "window-find.ps1")
 $OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type @"
@@ -56,10 +57,12 @@ function Start-App($name) {
   $env:INKR_PROFILE_DIR = $null
   $env:INKR_TEST_COMMANDS = $null
   # Park the window the moment it exists, so it is on screen (and in the user's way) only briefly.
-  $end = (Get-Date).AddSeconds(30)
-  do { Start-Sleep -Milliseconds 100; $script:app.Refresh(); $script:h = $script:app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
+  $script:h = Wait-MainWindow $script:app
   [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
   WaitLog "page ready" 30 | Out-Null
+  # A window that is never made active (hidden desktop, no foreground change) still has to take typing.
+  [W]::PostMessage($script:h, 0x6, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+  [W]::PostMessage($script:h, 0x7, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   Start-Sleep -Seconds 4
   [W]::SetWindowPos($script:h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null
   Start-Sleep -Milliseconds 800

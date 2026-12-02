@@ -103,6 +103,26 @@ try {
   if ((Find-Popups).Count -eq 1) { Capture "p5-bar-folder" (Find-Popups)[0] }
   Click-MenuRow 0
   Check "choosing a bookmark from it opens the page" (WaitTitle "^two " 15)
+
+  "--- 5.5 session restore"
+  Send-Key "ctrl-t"; TypeText "$base/one"; Enter; WaitTitle "^one " 15 | Out-Null
+  Send-Key "ctrl-t"; TypeText "$base/find"; Enter; WaitTitle "^find " 15 | Out-Null
+  RightClick 124 26; Click-MenuRow 2   # pin the first tab
+  Send-Key "ctrl-3"   # the earlier sections left a second tab on the "two" page: tabs are two (pinned), two, one, find
+  Check "the third tab is in front" (WaitTitle "^one " 5)
+  Start-Sleep -Seconds 3   # the session is written 2 s after the last change
+  Check "the session is in the database" ((Dump) -match 'session_bytes=[1-9]')
+  $before = ((Dump) -split "`n" | Where-Object { $_ -match "dump tabs=" } | Select-Object -Last 1) -replace "^.*dump tabs=", ""
+  Check "the session has four tabs, the first one pinned" ($before -match '^\[.*two\*.*one.*find.*\] active=Some\(\d+\)')
+  Restart-App "p5c"
+  $after = ((Dump) -split "`n" | Where-Object { $_ -match "dump tabs=" } | Select-Object -Last 1) -replace "^.*dump tabs=", ""
+  Check "the same tabs come back, in the same order, the same one in front" ($after -eq $before)
+  Check "the front tab loads" (WaitTitle "^one " 15)
+  Check "and only that one has a page: one page was created" ((LogCount "page ready") -eq 1)
+  Send-Key "ctrl-4"   # the last tab, which has no page yet
+  Check "a tab that was not loaded loads when it is clicked" (WaitTitle "^find " 15)
+  Check "and now there are two pages" ((LogCount "page ready") -eq 2)
+  Capture "p5-restored"
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

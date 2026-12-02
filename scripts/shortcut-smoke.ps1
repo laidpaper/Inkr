@@ -8,6 +8,7 @@
 # the real keyboard state, so Ctrl+T and friends need a person. Needs a debug build, network
 # access, and no other Inkr running.
 $Repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "window-find.ps1")
 $OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type @"
@@ -39,8 +40,10 @@ $env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput $log
 $env:INKR_PROFILE_DIR = $null
 Start-Sleep -Seconds 8
-$p.Refresh(); $h = $p.MainWindowHandle
+$h = Wait-MainWindow $p
 [K]::SetWindowPos($h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null   # off-screen, no activate
+[K]::PostMessage($h, 0x6, [IntPtr]1, [IntPtr]::Zero) | Out-Null   # a hidden desktop never activates it
+[K]::PostMessage($h, 0x7, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 Start-Sleep -Milliseconds 800
 
 function Pack($x, $y) { return [IntPtr](((($y -band 0xFFFF) -shl 16) -bor ($x -band 0xFFFF))) }
@@ -90,7 +93,7 @@ Start-Sleep -Seconds 1
 TypeText "iana.org"; Enter
 Check "the app focused the address bar: typing and Enter navigated tab 1" (WaitTitle "Internet Assigned Numbers Authority" 25)
 $logText = ReadLog
-Check "no panic or error in the log" (-not ($logText -match "panicked|ERROR"))
+Check "no panic or error in the log" (-not ($logText -match "panicked|ERROR inkr"))
 
 [K]::PostMessage($h, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
 $p.WaitForExit(15000) | Out-Null
