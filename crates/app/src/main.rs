@@ -2,6 +2,7 @@
 
 mod actions;
 mod app_windows;
+mod bookmarks;
 mod browser_window;
 mod data;
 mod keymap;
@@ -54,6 +55,7 @@ fn main() {
         .run(|cx: &mut App| {
             perf::stage("platform_ready");
             data::init(cx);
+            bookmarks::init(cx);
             gpui_component::init(cx);
             inkr_ui::fonts::load(cx);
             inkr_ui::theme::init(cx);

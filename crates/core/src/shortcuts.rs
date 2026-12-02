@@ -26,6 +26,9 @@ pub enum ShortcutKey {
     Print,
     ViewSource,
     History,
+    Bookmark,
+    ToggleBookmarksBar,
+    BookmarkManager,
     Fullscreen,
     NewWindow,
 }
@@ -59,6 +62,9 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::Print, &["ctrl-p"]),
     (ShortcutKey::ViewSource, &["ctrl-u"]),
     (ShortcutKey::History, &["ctrl-h"]),
+    (ShortcutKey::Bookmark, &["ctrl-d"]),
+    (ShortcutKey::ToggleBookmarksBar, &["ctrl-shift-b"]),
+    (ShortcutKey::BookmarkManager, &["ctrl-shift-o"]),
     (ShortcutKey::Fullscreen, &["f11"]),
     (ShortcutKey::NewWindow, &["ctrl-n"]),
 ];
@@ -159,6 +165,9 @@ impl ShortcutKey {
                 | K::Find
                 | K::ViewSource
                 | K::History
+                | K::Bookmark
+                | K::ToggleBookmarksBar
+                | K::BookmarkManager
                 | K::NewWindow
                 | K::Fullscreen
         )

@@ -41,10 +41,10 @@ CREATE VIRTUAL TABLE history_fts USING fts5(url, title, content='history', conte
 - [x] Ctrl+H opens it. _(`scripts/p5-smoke.ps1` checks recording, the page, search, delete and clear.)_
 
 ### 5.4 Bookmarks
-- [ ] Star button in omnibox (filled if bookmarked); Ctrl+D bookmarks current page.
-- [ ] Bookmarks bar under toolbar (toggle Ctrl+Shift+B) — shrinks content area (airspace).
-- [ ] Bookmarks manager (GPUI internal page): folders, rename, delete, drag reorder.
-- [ ] Import from Chrome/Edge `Bookmarks` JSON file (backlog if time is short).
+- [x] Star button in omnibox (filled if bookmarked); Ctrl+D bookmarks current page. _(Ctrl+D and the star toggle: a second press removes the bookmark.)_
+- [x] Bookmarks bar under toolbar (toggle Ctrl+Shift+B) — shrinks content area (airspace).
+- [x] Bookmarks manager (GPUI internal page): folders, rename, delete, drag reorder. _(Ctrl+Shift+O. Checked by `scripts/p5-smoke.ps1`; drag onto a folder and rename were exercised, reordering within a list only by unit tests.)_
+- [ ] Import from Chrome/Edge `Bookmarks` JSON file (backlog if time is short). _(Not done: it needs a file picker; moved to the backlog.)_
 
 ### 5.5 Session restore
 - [ ] Persist session (windows → tabs: url, title, pinned, active index, zoom) to `kv` as JSON,

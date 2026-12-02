@@ -210,3 +210,14 @@ function Restart-App($name) {
 Get-ChildItem $OutDir, $env:TEMP -Directory -Filter "inkr-profile-*" -ErrorAction SilentlyContinue |
   Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-3) } |
   ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+
+# Like Drag, but moving down or up the window at one x.
+function DragVertical($x, $fromY, $toY) {
+  Hover $x $fromY
+  [W]::PostMessage($script:h, 0x201, [IntPtr]1, (Pack $x $fromY)) | Out-Null; Start-Sleep -Milliseconds 150
+  foreach ($i in 1..12) {
+    $y = [int]($fromY + ($toY - $fromY) * $i / 12)
+    [W]::PostMessage($script:h, 0x200, [IntPtr]1, (Pack $x $y)) | Out-Null; Start-Sleep -Milliseconds 120
+  }
+  [W]::PostMessage($script:h, 0x202, [IntPtr]0, (Pack $x $toY)) | Out-Null; Start-Sleep -Milliseconds 600
+}

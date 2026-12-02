@@ -40,3 +40,5 @@ starting it.
   GPUI initialises (saves up to ≈ 240 ms until the first page can load).
 - "Keep this tab alive" mark (exempt from suspend/discard), and a setting for the lifecycle policy.
 - Discarded tabs lose scroll position and history; keep them when session restore exists (P5).
+- Import bookmarks from a Chrome/Edge `Bookmarks` JSON file (needs a file picker; the storage side is
+  ready: `bookmark_add_folder` / `bookmark_add_url`).

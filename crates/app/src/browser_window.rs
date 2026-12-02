@@ -15,6 +15,7 @@ use inkr_core::{
 };
 use inkr_engine::{EngineHost, PageHandle, PageView as _};
 use inkr_ui::{
+    bookmarks_page::BookmarksPage,
     find_bar::FindBar,
     history_page::HistoryPage,
     omnibox::{Omnibox, OmniboxEvent},
@@ -26,10 +27,12 @@ use raw_window_handle::HasWindowHandle;
 
 use crate::{actions::*, app_windows, keymap};
 
+mod bookmarks;
 mod find;
 mod fullscreen;
 mod history;
 mod lifecycle;
+mod popup_menu;
 
 pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
 mod tabs;
@@ -49,6 +52,8 @@ pub struct BrowserWindow {
     omnibox: Entity<Omnibox>,
     find_bar: Entity<FindBar>,
     history_page: Entity<HistoryPage>,
+    bookmarks: Entity<crate::bookmarks::Bookmarks>,
+    bookmarks_page: Entity<BookmarksPage>,
     /// What the history page is searching for.
     history_query: String,
     /// The tab the find bar is searching; the bar is shown while this is set.
@@ -79,6 +84,8 @@ impl BrowserWindow {
         let omnibox = cx.new(|cx| Omnibox::new(window, cx));
         let find_bar = cx.new(|cx| FindBar::new(window, cx));
         let history_page = cx.new(|cx| HistoryPage::new(window, cx));
+        let bookmarks = bookmarks::model(cx);
+        let bookmarks_page = cx.new(|cx| BookmarksPage::new(window, cx));
         let focus_handle = cx.focus_handle();
 
         let mut state = BrowserState::new();
@@ -113,6 +120,10 @@ impl BrowserWindow {
             cx.subscribe_in(&omnibox, window, Self::on_omnibox_event),
             cx.subscribe_in(&find_bar, window, Self::on_find_event),
             cx.subscribe_in(&history_page, window, Self::on_history_event),
+            cx.subscribe_in(&bookmarks_page, window, Self::on_bookmarks_page_event),
+            cx.observe_in(&bookmarks, window, |this, _, window, cx| {
+                this.bookmarks_changed(window, cx)
+            }),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
             // The window-control circles turn grey while the window is in the background.
             cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -148,6 +159,8 @@ impl BrowserWindow {
             omnibox,
             find_bar,
             history_page,
+            bookmarks,
+            bookmarks_page,
             history_query: String::new(),
             finding: None,
             searched_at: None,
@@ -382,6 +395,7 @@ impl BrowserWindow {
                 }
             }
             OmniboxEvent::Dismissed => window.focus(&self.focus_handle),
+            OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
             OmniboxEvent::ResetZoom => {
                 self.set_active_zoom(|_| DEFAULT_ZOOM, window, cx);
                 self.focus_active_page(window, cx);
@@ -429,7 +443,8 @@ impl BrowserWindow {
             .and_then(|tab| internal_page(&tab.url));
         match page {
             Some(InternalPage::History) => self.refresh_history(window, cx),
-            Some(InternalPage::Bookmarks) | None => {}
+            Some(InternalPage::Bookmarks) => self.refresh_bookmarks_page(cx),
+            None => {}
         }
     }
 
@@ -479,9 +494,11 @@ impl BrowserWindow {
             Some(tab) => (tab.url.clone(), tab_title(tab), zoom_percent(tab.zoom)),
             None => (String::new(), String::new(), 100),
         };
+        let star = self.star_state(cx);
         self.omnibox.update(cx, |omnibox, cx| {
             omnibox.set_url(&url, cx);
             omnibox.set_zoom((zoom != 100).then_some(zoom), cx);
+            omnibox.set_bookmark(star, cx);
         });
         window.set_window_title(&format!("{title} — Inkr"));
         cx.notify();
@@ -672,6 +689,7 @@ impl Render for BrowserWindow {
             on_menu: Rc::new(|_: &mut Window, _: &mut App| {}),
         };
 
+        let bar = self.bookmarks_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -687,12 +705,7 @@ impl Render for BrowserWindow {
             // Pages of the browser itself are drawn by GPUI: there is no web page behind them.
             match internal_page(&tab.url) {
                 Some(InternalPage::History) => self.history_page.clone().into_any_element(),
-                Some(InternalPage::Bookmarks) => message_page(
-                    &p,
-                    "Bookmarks",
-                    "The bookmark manager comes next.".into(),
-                    None::<(&'static str, Callback)>,
-                ),
+                Some(InternalPage::Bookmarks) => self.bookmarks_page.clone().into_any_element(),
                 None => message_page(
                     &p,
                     "No such page",
@@ -764,6 +777,15 @@ impl Render for BrowserWindow {
                 } else {
                     this.with_active_page(|p| p.reload());
                 }
+            }))
+            .on_action(
+                cx.listener(|this, _: &BookmarkPage, window, cx| this.toggle_bookmark(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ToggleBookmarksBar, _, cx| this.toggle_bookmarks_bar(cx)),
+            )
+            .on_action(cx.listener(|this, _: &OpenBookmarkManager, window, cx| {
+                this.open_internal(InternalPage::Bookmarks, window, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| {
                 this.open_internal(InternalPage::History, window, cx)
@@ -848,7 +870,7 @@ impl Render for BrowserWindow {
             .text_size(px(type_scale::UI_M))
             // In fullscreen the page (and the find bar, if open) gets the whole window.
             .when(!self.fullscreen.is_active(), |d| {
-                d.child(tab_strip).child(toolbar)
+                d.child(tab_strip).child(toolbar).children(bar)
             })
             // Above the page, never over it: the content area shrinks (ADR-004).
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))

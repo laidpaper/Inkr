@@ -2,14 +2,11 @@
 
 use std::rc::Rc;
 
-use gpui::{
-    point, px, App, AppContext as _, Bounds, Context, Entity, Pixels, Point, Window, WindowBounds,
-    WindowKind, WindowOptions,
-};
+use gpui::{point, px, App, Context, Entity, Pixels, Point, Window};
 use inkr_core::{TabId, TabLifecycle};
 use inkr_engine::PageView as _;
 use inkr_ui::{
-    context_menu::{Choose, ContextMenu, MenuItem},
+    context_menu::MenuItem,
     tab_layout,
     tab_strip::{tabs_available, TabItem, TabStrip, TabStripCallbacks},
 };
@@ -203,75 +200,17 @@ impl BrowserWindow {
             return;
         }
         let (items, commands): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
-        let Some((left, top)) = self.engine.as_ref().and_then(|e| e.client_origin()) else {
-            return;
-        };
-        let Some(display) = window.display(cx) else {
-            return;
-        };
-
-        // Screen position in GPUI's logical pixels, kept on the window's display.
-        let scale = window.scale_factor();
-        let size = ContextMenu::window_size(&items);
-        let area = display.bounds();
-        let keep_inside = |at: Pixels, start: Pixels, length: Pixels, menu: Pixels| {
-            at.min(start + length - menu).max(start)
-        };
-        let origin = point(
-            keep_inside(
-                px(left as f32 / scale) + position.x,
-                area.origin.x,
-                area.size.width,
-                size.width,
-            ),
-            keep_inside(
-                px(top as f32 / scale) + position.y,
-                area.origin.y,
-                area.size.height,
-                size.height,
-            ),
-        );
-
-        let view = cx.entity().downgrade();
-        let owner = window.window_handle();
-        let choose: Choose = Rc::new(move |choice, _menu: &mut Window, cx: &mut App| {
-            let command = choice.and_then(|index| commands.get(index).copied());
-            let view = view.clone();
-            // After the menu's window is gone.
-            cx.defer(move |cx| {
-                let result = owner.update(cx, |_, window, cx| {
-                    window.activate_window();
-                    if let Some(command) = command {
-                        let updated = view
-                            .update(cx, |this, cx| this.run_tab_command(command, id, window, cx));
-                        if updated.is_err() {
-                            tracing::debug!("tab menu: the window is gone");
-                        }
-                    }
-                });
-                if let Err(e) = result {
-                    tracing::debug!(error = %e, "tab menu: the window is gone");
+        self.open_popup_menu(
+            position,
+            items,
+            window,
+            cx,
+            move |this, index, window, cx| {
+                if let Some(command) = commands.get(index).copied() {
+                    this.run_tab_command(command, id, window, cx);
                 }
-            });
-        });
-
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin, size })),
-            titlebar: None,
-            kind: WindowKind::PopUp,
-            is_movable: false,
-            display_id: Some(display.id()),
-            ..Default::default()
-        };
-        // Deferred: a window cannot be opened while this one is handling an event.
-        cx.defer(move |cx| {
-            let opened = cx.open_window(options, |window, cx| {
-                cx.new(|cx| ContextMenu::new(items, choose, window, cx))
-            });
-            if let Err(e) = opened {
-                tracing::warn!(error = %e, "could not open the tab menu");
-            }
-        });
+            },
+        );
     }
 }
 
@@ -344,10 +283,14 @@ impl BrowserWindow {
         });
         cx.spawn_in(window, async move |_this, _cx| match reply.await {
             Ok((history, bookmarks, session)) => tracing::info!(
-                "dump history={} first={:?} bookmarks={} session_bytes={}",
+                "dump history={} first={:?} bookmarks={} marks={:?} session_bytes={}",
                 history.len(),
                 history.first().map(|h| h.url.clone()),
                 bookmarks.len(),
+                bookmarks
+                    .iter()
+                    .map(|b| format!("{}/{}", b.title, b.parent_id.unwrap_or(0)))
+                    .collect::<Vec<_>>(),
                 session.map_or(0, |s| s.len())
             ),
             Err(e) => tracing::warn!(error = %e, "dump failed"),

@@ -38,18 +38,71 @@ try {
   Check "Ctrl+H again does not open a second one" (((Dump) -split "inkr://history").Count -eq 2)
 
   # Client coordinates of the page's parts (window 1264 wide; column 720 centred).
-  Click 400 217
+  $bar = 36   # the bookmarks bar above the page moves everything down
+  Click 400 (217 + $bar)
   TypeText "two"
   Check "searching narrows the list to what matches (1 row)" (WaitLog 'history page loaded query=two rows=1' 8)
   Capture "p5-history-search"
-  Click 957 359   # the delete button of the first row
+  Click 957 (359 + $bar)   # the delete button of the first row
   Start-Sleep -Milliseconds 800
   Check "deleting an entry removes it from the database" ((DumpNumber "history") -eq 2)
-  Click 604 268   # Clear all history
+  Click 604 (268 + $bar)   # Clear all history
   Start-Sleep -Milliseconds 800
   Check "Clear all history empties it" ((DumpNumber "history") -eq 0)
   Capture "p5-history-empty"
 
+
+  "--- 5.4 bookmarks"
+  Send-Key "ctrl-w"
+  Check "back on the page" (WaitTitle "^find " 5)
+  Check "the bookmarks bar is shown from the start: the page is 36px shorter" (WaitTitle "^find 1264x659" 5)
+  Send-Key "ctrl-d"
+  Start-Sleep -Milliseconds 800
+  Check "it is in the database" ((DumpNumber "bookmarks") -eq 1)
+  Capture "p5-bookmarked"
+  Send-Key "ctrl-d"
+  Start-Sleep -Milliseconds 800
+  Check "Ctrl+D again removes it" ((DumpNumber "bookmarks") -eq 0)
+  Send-Key "ctrl-d"
+  Focus-Omnibox; TypeText "$base/two"; Enter; WaitTitle "^two " 15 | Out-Null
+  Send-Key "ctrl-d"
+  Start-Sleep -Milliseconds 800
+  Check "two pages are bookmarked" ((DumpNumber "bookmarks") -eq 2)
+  Send-Key "ctrl-shift-b"
+  Check "Ctrl+Shift+B hides the bar: the page gets its height back" (WaitTitle "^two 1264x695" 5)
+  Send-Key "ctrl-shift-b"
+  Check "and shows it again" (WaitTitle "^two 1264x659" 5)
+  Send-Key "ctrl-shift-o"
+  Check "Ctrl+Shift+O opens the manager" (WaitTitle "^Bookmarks" 5)
+  Start-Sleep -Seconds 1
+  Capture "p5-bookmarks-manager"
+  # The manager: rows are 40 px, the first at y=302 in the picture (client y=302), "New folder" at y=250.
+  Click 344 250
+  Start-Sleep -Milliseconds 800
+  Check "New folder adds a folder at the end" ((DumpNumber "bookmarks") -eq 3)
+  Click 923 382   # the pencil of the third row
+  TypeText "Reading"; Enter
+  Start-Sleep -Milliseconds 800
+  Check "renaming a folder replaces the name" ((Dump) -match '"Reading/0"')
+  DragVertical 400 342 382   # the second bookmark onto the folder
+  Start-Sleep -Milliseconds 800
+  $marks = Dump
+  Check "dropping a bookmark on a folder puts it inside (parent is not the top level)" ($marks -match 'two [^"]*/[1-9]')
+  Capture "p5-bookmarks-folder"
+  Click 957 302   # delete the first row
+  Start-Sleep -Milliseconds 800
+  Check "deleting removes it" ((DumpNumber "bookmarks") -eq 2)
+
+  "--- bookmarks survive a restart"
+  Restart-App "p5b"
+  Check "the bookmarks are still there after a restart" ((DumpNumber "bookmarks") -eq 2)
+  Focus-Omnibox; TypeText "$base/find"; Enter
+  Check "the bar is still shown after a restart: the page is 36px shorter" (WaitTitle "^find 1264x659" 15)
+  Click 60 114   # the folder "Reading" in the bar
+  Check "a folder in the bar opens a menu of what is in it" ((Find-Popups).Count -eq 1)
+  if ((Find-Popups).Count -eq 1) { Capture "p5-bar-folder" (Find-Popups)[0] }
+  Click-MenuRow 0
+  Check "choosing a bookmark from it opens the page" (WaitTitle "^two " 15)
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

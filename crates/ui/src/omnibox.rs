@@ -25,6 +25,8 @@ pub enum OmniboxEvent {
     Dismissed,
     /// The omnibox gained focus; the host should take Win32 focus away from the page.
     Focused,
+    /// The star was clicked.
+    ToggleBookmark,
     /// The zoom badge was clicked.
     ResetZoom,
 }
@@ -35,6 +37,8 @@ pub struct Omnibox {
     url: SharedString,
     /// Zoom percentage to show as a badge; `None` at 100%.
     zoom: Option<u32>,
+    /// The star: `None` for a page that cannot be bookmarked, else whether it is.
+    bookmark: Option<bool>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,6 +76,7 @@ impl Omnibox {
             input,
             url: SharedString::default(),
             zoom: None,
+            bookmark: None,
             _subscriptions: vec![subscription],
         }
     }
@@ -88,6 +93,14 @@ impl Omnibox {
     pub fn set_zoom(&mut self, percent: Option<u32>, cx: &mut Context<Self>) {
         if self.zoom != percent {
             self.zoom = percent;
+            cx.notify();
+        }
+    }
+
+    /// Sets the star: `None` hides it, `Some(true)` fills it.
+    pub fn set_bookmark(&mut self, state: Option<bool>, cx: &mut Context<Self>) {
+        if self.bookmark != state {
+            self.bookmark = state;
             cx.notify();
         }
     }
@@ -233,6 +246,27 @@ impl Render for Omnibox {
                         .hover(move |s| s.bg(hover))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::ResetZoom)))
                         .child(format!("{percent}%")),
+                )
+            })
+            .when_some(self.bookmark, |d, filled| {
+                let hover = p.hover;
+                d.child(
+                    div()
+                        .id("omnibox-star")
+                        .flex_none()
+                        .size(px(24.))
+                        .rounded(px(metrics::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::ToggleBookmark)))
+                        .child(if filled {
+                            Icon::StarFilled.svg(metrics::ICON_OMNIBOX, p.accent)
+                        } else {
+                            Icon::Star.svg(metrics::ICON_OMNIBOX, p.text_3)
+                        }),
                 )
             })
     }

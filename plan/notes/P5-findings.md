@@ -43,3 +43,25 @@
 - **Scripted runs use a profile folder of their own** (`INKR_PROFILE_DIR`, debug / `test-hook`
   builds), so they never touch the user's history, bookmarks or saved session. Every script sets it.
 - `dump` (test hook) writes the window's tabs and the database's counts to the log.
+
+## 5.4 Bookmarks
+- One model for the whole app (`app::bookmarks::Bookmarks`, a GPUI entity): it reads the tree from
+  the database, every change goes through the database and then reloads, and each window observes
+  it, so a bookmark added in one window shows in all of them. The star is optimistic (the address
+  set is updated before the database answers).
+- Ctrl+D / the star toggle (a second press removes every bookmark of that address); Ctrl+Shift+B
+  shows or hides the bar (kept in `kv`, shown until the user hides it); Ctrl+Shift+O opens the manager
+  (`inkr://bookmarks`). Only `http(s)` and `file` pages can be bookmarked (the star is hidden on others).
+- The bar shows the top level; a folder opens a menu with its addresses (nested folders are listed
+  greyed out); middle click opens in the background; right click gives Open / Open in new tab / Delete.
+  The bar sits above the page (the page loses 36 px), so it needs no popup.
+- The manager lists the whole tree with indentation. Rename uses an inline field; **its text is
+  selected from the next frame** (the field only exists while renaming, so selecting right away finds
+  nothing). Drag and drop: onto an address puts the bookmark before it, onto a folder at the end of
+  it, onto the strip at the bottom at the end of the top level. `drop_destination` (tested) works out
+  the index *without* the dragged row, as `bookmark_move` expects.
+- A small change that fell out of this: **`open_popup_menu`** is the one place that opens a menu in
+  its own window (tab menu, bar menus); the tab menu now only supplies items and what to do.
+- Found: GPUI panics ("hover style already set") if an element gets `.hover(...)` twice.
+- Scripted runs (`p5-smoke.ps1`) cover: star, Ctrl+D both ways, bar toggle, new folder, rename, drag
+  onto a folder, delete, a restart keeping everything, a bar folder menu.
