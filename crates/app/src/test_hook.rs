@@ -186,11 +186,15 @@ pub fn prepare_child(command: &mut std::process::Command, options: &inkr_core::L
 }
 
 /// `INKR_FILTER_LISTS`: filter list files (separated by `;`) for a scripted run, which downloads
-/// nothing. Without it nothing is blocked.
+/// nothing. Without it nothing is blocked. The word `default` asks for the shipped lists, downloaded
+/// as a normal run would (only `scripts/filters-real.ps1` does).
 pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
     let Some(value) = std::env::var_os("INKR_FILTER_LISTS") else {
         return Vec::new();
     };
+    if value == "default" {
+        return inkr_blocker::default_sources();
+    }
     std::env::split_paths(&value)
         .enumerate()
         .map(|(index, path)| inkr_blocker::ListSource {

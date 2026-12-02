@@ -40,5 +40,11 @@
 - `scripts/p6-smoke.ps1` passes, and so do the tabs, p3, windows, p5 and lifecycle scripts (p3's
   click on the zoom badge moved: the shield now sits between it and the star).
 - Overhead: `notes/perf.md`. A release build with `test-hook`, when scripted, logs to the console.
-- **Not verified** (needs the real lists downloaded): the download itself, an ad-heavy news site,
-  and the cache loading in < 50 ms with full-size lists.
+- Real lists (2026-12-03, `scripts/filters-real.ps1`, the download approved by the user): EasyList
+  (2.1 MB) and EasyPrivacy (1.5 MB) downloaded by the app in 0.4 s and 0.3 s, compiled in 78 ms,
+  cache 6.1 MB, loaded in 4.1-5.2 ms on five starts.
+- dailymail.co.uk: 22 requests refused; the banner under the menu, the "Advertisement" slots and the
+  floating video are gone, and come back when blocking is switched off for the site (judged from
+  the captures). The site's own subscription promotion stays.
+- Not checked by hand: other sites, whether anything on a page breaks with blocking on, video ads
+  inside players.

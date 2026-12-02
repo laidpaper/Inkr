@@ -31,7 +31,7 @@ if ($env:INKR_PERF_LISTS) {
   [System.IO.File]::WriteAllLines($list, $rules)
 }
 
-$loads = 12
+$loads = if ($env:INKR_PERF_LOADS) { [int]$env:INKR_PERF_LOADS } else { 12 }
 function Measure-Run($label, $filtering) {
   $script:profileDir = $null
   if ($filtering) { $env:INKR_FILTER_LISTS = $list; $env:INKR_NO_FILTER = $null }

@@ -26,7 +26,8 @@ windows, clear browsing data.
 - [x] **Measure** page-load overhead on a heavy site with and without the filter (WebResourceRequested
       has a cost). Must be < 5% slower or find optimizations (e.g. skip first-party
       document requests early).
-      _Measured on a local page with generated rules (`notes/perf.md`); a real site is still open._
+      _Measured with the real lists (`notes/perf.md`): +3.1 % on a local page of 300 scripts, and a
+      real news site loads faster with blocking than without._
 
 ### 6.3 Cosmetic filtering
 - [ ] On `NavigationStarting`/`DOMContentLoaded`, get cosmetic resources for the URL
@@ -66,7 +67,7 @@ windows, clear browsing data.
 - [x] Tracking-param stripping on navigation (`utm_*`, `fbclid`, `gclid`) — optional setting.
 
 ## Acceptance
-- [ ] Ad-heavy news site loads with ads blocked; shield shows count; toggling off shows ads.
-- [ ] Second launch loads filter engine from cache (< 50 ms, logged).
+- [x] Ad-heavy news site loads with ads blocked; shield shows count; toggling off shows ads.
+- [x] Second launch loads filter engine from cache (< 50 ms, logged).
 - [x] Two profiles have separate logins (sign in to a site in one, not logged in in the other).
 - [x] Private window leaves no history entries and no cookies after closing.

@@ -177,3 +177,19 @@ Overhead against the mean of the two baselines: **0.0 %**, i.e. below the run-to
 < 5 %). The generated list compiled in 41 ms. Limits: the pages come from a single-threaded local
 server, which dominates the load time, and the rules are generated, not EasyList. A heavy real site
 with the real lists has not been measured.
+
+### With EasyList and EasyPrivacy (2026-12-03)
+Same local page (`INKR_PERF_LISTS` naming the downloaded lists; `INKR_PERF_LOADS` sets the count):
+
+| Timed loads per run | Without | With | Without again | Overhead |
+|---|---|---|---|---|
+| 11 | 354 ms | 369 ms | 344 ms | 5.8 % |
+| 29 | 335 ms | 344 ms | 332 ms | **3.1 %** |
+
+The shorter run was over the 5 % budget, but its two baselines already differ by 3 %; the longer one
+is within it. This page (300 tiny scripts from the same machine) is close to the worst case: about
+35 µs per request.
+
+A real site (`scripts/filters-real.ps1`, dailymail.co.uk home page, median of 5 loads after one
+warm-up): 3,795 ms without filtering, 3,208 ms with, 3,990 ms without again (**17.6 % faster** with
+blocking; single loads vary from 1.7 to 6.4 s).
