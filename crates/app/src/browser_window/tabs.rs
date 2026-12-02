@@ -6,7 +6,7 @@ use gpui::{
     point, px, App, AppContext as _, Bounds, Context, Entity, Pixels, Point, Window, WindowBounds,
     WindowKind, WindowOptions,
 };
-use vbrowser_core::TabId;
+use vbrowser_core::{TabId, TabLifecycle};
 use vbrowser_engine::PageView as _;
 use vbrowser_ui::{
     context_menu::{Choose, ContextMenu, MenuItem},
@@ -43,6 +43,7 @@ impl BrowserWindow {
                 pinned: tab.pinned,
                 audible: tab.audible,
                 muted: tab.muted,
+                dimmed: tab.lifecycle != TabLifecycle::Live,
                 favicon: self.favicons.get(&tab.id).cloned(),
             })
             .collect();
@@ -303,5 +304,14 @@ impl BrowserWindow {
         self.state.open_background(url, opener);
         self.reconcile_pages();
         self.sync_chrome(window, cx);
+    }
+}
+
+#[cfg(any(debug_assertions, feature = "test-hook"))]
+impl BrowserWindow {
+    /// For the scripts: a tab with only an address, as session restore will make them (P5).
+    pub(crate) fn restore_tab(&mut self, url: &str, cx: &mut Context<Self>) {
+        self.state.open_discarded(url, url, None);
+        cx.notify();
     }
 }

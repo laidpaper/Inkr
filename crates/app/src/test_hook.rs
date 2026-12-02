@@ -8,7 +8,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use gpui::{App, Entity};
-use vbrowser_core::ShortcutKey;
+use vbrowser_core::{LifecyclePolicy, ShortcutKey};
 
 use crate::{app_windows, browser_window::BrowserWindow};
 
@@ -48,11 +48,16 @@ pub fn start(cx: &mut App) {
 /// What a line asks for.
 enum Command {
     Key(ShortcutKey),
+    /// `restore <url>`: a tab that has no page until it is activated, as a restored one will be.
+    Restore(String),
     /// `open <url>`: a background tab, as a link opened from the active tab would be.
     OpenInBackground(String),
 }
 
 fn parse(text: &str) -> Option<Command> {
+    if let Some(url) = text.strip_prefix("restore ") {
+        return Some(Command::Restore(url.trim().to_owned()));
+    }
     match text.strip_prefix("open ") {
         Some(url) => Some(Command::OpenInBackground(url.trim().to_owned())),
         None => ShortcutKey::from_stroke(text).map(Command::Key),
@@ -89,10 +94,37 @@ fn run(line: &str, cx: &mut App) {
             view.update(cx, |this, cx| match command {
                 Command::Key(key) => this.run_shortcut(key, window, cx),
                 Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
+                Command::Restore(url) => this.restore_tab(&url, cx),
             });
         }
     });
     if let Err(e) = result {
         tracing::warn!(error = %e, "test hook: window gone");
     }
+}
+
+/// `VBROWSER_LIFECYCLE=tick=1,suspend=5,discard=20,max=4`: shorter rules for scripted runs.
+pub fn override_policy(policy: &mut LifecyclePolicy) {
+    let seconds = |name: &str| setting(name).map(Duration::from_secs);
+    if let Some(d) = seconds("suspend") {
+        policy.suspend_after = d;
+    }
+    if let Some(d) = seconds("discard") {
+        policy.discard_after = d;
+    }
+    if let Some(max) = setting("max") {
+        policy.max_live = max as usize;
+    }
+}
+
+pub fn lifecycle_tick() -> Option<Duration> {
+    setting("tick").map(Duration::from_secs)
+}
+
+fn setting(name: &str) -> Option<u64> {
+    let text = std::env::var("VBROWSER_LIFECYCLE").ok()?;
+    text.split(',')
+        .filter_map(|part| part.split_once('='))
+        .find(|(key, _)| key.trim() == name)
+        .and_then(|(_, value)| value.trim().parse().ok())
 }

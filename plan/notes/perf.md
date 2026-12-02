@@ -46,3 +46,34 @@ Not `tracing` spans but one `info` line each, `perf <name> ms=<n>`: `startup` (m
 `env_ready` (host creation → environment ready), `first_page_load` / `page_load` (navigation
 start → completed), `tab_switch_ui` (handling the switch) and `tab_switch_frame` (until the frame
 that shows it). Lines are cheap and `perf-run.ps1` reads them back from the log file.
+
+## After the lifecycle manager (P4.2–4.3, 2026-12-02)
+Same runs, same pages, default policy (suspend after 30 s hidden, discard after 15 min, at most 10
+pages), measured 60 s after the last tab opened.
+
+| | Baseline | After | Budget |
+|---|---|---|---|
+| Engine working set, 10 tabs | 900 MB | **520 MB** (all 10 suspended except the front one) | – |
+| Engine working set, 50 tabs | 3,335 MB | **360 MB** | < 600 MB ✓ |
+| Engine private bytes, 50 tabs | 1,734 MB | 458 MB | |
+| Engine processes, 50 tabs | 55 | 15 | |
+| Our process working set, 50 tabs | 73 MB | 73 MB | < 150 MB ✓ |
+| Tab switch UI work, 50 tabs | 5–14 ms | 2–13.5 ms | < 16 ms ✓ |
+| Tab switch until the frame, 50 tabs | 6–17 ms | 3–26 ms | – |
+
+- With 50 tabs open only 10 keep a page (the cap); the other 40 are discarded as soon as the next
+  10-second check sees them. Each discard frees a whole renderer process (4 → 1 in
+  `lifecycle-smoke.ps1`).
+- **How to read the numbers:** suspending trims a renderer's *working set* to a few MB (10 suspended
+  renderers: 66 MB), but their *private* memory stays (≈ 30 MB each, pages moved out of RAM, not
+  freed). So for suspended tabs the working set shows how much RAM they hold, private how much
+  they could take back. Discarding is what releases the private part too.
+- Switching to a discarded tab creates a page: UI work 12–13 ms, but the frame that shows it comes
+  ≈ 25 ms after the click, and the page itself needs its load time (≈ 130 ms for the test pages)
+  before it is readable. That is the price of the memory; the plan's "< 100 ms visible page" holds
+  only for live and suspended tabs.
+- `MemoryUsageTargetLevel = LOW` for every hidden page is on from the start. It was not measured on
+  its own; the 10-tab row above includes it.
+- Policy values live in `core::LifecyclePolicy::default()` for now; settings come in P8. Scripted
+  runs shorten them with `VBROWSER_LIFECYCLE=tick=1,suspend=4,discard=14,max=10` (debug / test-hook
+  builds only).

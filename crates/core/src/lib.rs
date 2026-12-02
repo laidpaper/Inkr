@@ -3,6 +3,7 @@
 mod events;
 mod fullscreen;
 mod geometry;
+mod lifecycle;
 mod shortcuts;
 mod state;
 mod tab;
@@ -12,6 +13,7 @@ mod zoom;
 pub use events::{EngineEvent, TabEvent};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
+pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
 pub use shortcuts::{KeyPress, ShortcutKey, BINDINGS as SHORTCUT_BINDINGS};
 pub use state::{BrowserState, NEW_TAB_URL};
 pub use tab::{ClosedTab, Tab, TabId, TabLifecycle};

@@ -41,6 +41,8 @@ pub enum EngineEvent {
     OpenLinkInNewTab(String),
     /// The page called `window.close()`.
     CloseRequested,
+    /// The page was suspended (`true`) or resumed (`false`) by the engine.
+    Suspended(bool),
     /// The page started or stopped playing sound.
     AudibleChanged(bool),
     MutedChanged(bool),

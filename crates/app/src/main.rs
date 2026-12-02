@@ -68,3 +68,21 @@ fn main() {
             cx.activate(true);
         });
 }
+
+/// How the app treats background tabs. Settings will own this (P8); until then the defaults of
+/// `LifecyclePolicy`, which scripted runs may shorten so they need not wait 15 minutes.
+fn lifecycle_policy() -> vbrowser_core::LifecyclePolicy {
+    #[allow(unused_mut)]
+    let mut policy = vbrowser_core::LifecyclePolicy::default();
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    test_hook::override_policy(&mut policy);
+    policy
+}
+
+fn lifecycle_tick() -> std::time::Duration {
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    if let Some(tick) = test_hook::lifecycle_tick() {
+        return tick;
+    }
+    browser_window::DEFAULT_LIFECYCLE_TICK
+}

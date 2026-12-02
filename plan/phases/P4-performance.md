@@ -33,19 +33,19 @@ that makes the browser "lightweight" — engine memory is controlled by tab life
       optimizing.
 
 ### 4.2 Lazy tabs
-- [ ] Restored/background-opened tabs start as **Discarded** (metadata only) and create their
-      controller on first activation.
-- [ ] "Open link in background tab" (Ctrl+click / middle-click) creates the page immediately but
-      hidden (users expect it loaded) — configurable.
+- [x] Restored/background-opened tabs start as **Discarded** (metadata only) and create their
+      controller on first activation. _(`BrowserState::open_discarded`; nothing restores tabs until P5, so only the test hook uses it. `lifecycle-smoke.ps1` checks that five of them create no page and no renderer, and that activating one loads exactly one.)_
+- [x] "Open link in background tab" (Ctrl+click / middle-click) creates the page immediately but
+      hidden (users expect it loaded) — configurable. _(Always immediate for now; the switch comes with settings in P8.)_
 
 ### 4.3 Lifecycle manager
 - [ ] `core::lifecycle::plan(tabs, now, policy) -> Vec<(TabId, Transition)>` — pure function,
       unit tested with fake clocks.
-- [ ] GPUI timer (every 10 s, `cx.background_executor().timer`) runs the planner and applies
+- [x] GPUI timer (every 10 s, `cx.background_executor().timer`) runs the planner and applies
       transitions through `PageView::suspend` / `close`.
-- [ ] Policy in settings: suspend after N s hidden (default 30), discard after N min (default 15),
-      max live tabs (default 10; LRU discard beyond that).
-- [ ] UI: discarded/suspended tabs show slightly dimmed favicon.
+- [x] Policy in settings: suspend after N s hidden (default 30), discard after N min (default 15),
+      max live tabs (default 10; LRU discard beyond that). _(`LifecyclePolicy`, defaults as listed; the settings page is P8.)_
+- [x] UI: discarded/suspended tabs show slightly dimmed favicon.
 
 ### 4.4 Startup
 - [ ] Start WebView2 environment creation **in parallel** with first GPUI frame (kick off in

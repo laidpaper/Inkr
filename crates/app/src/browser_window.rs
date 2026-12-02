@@ -9,8 +9,8 @@ use gpui::{
 use raw_window_handle::HasWindowHandle;
 use vbrowser_core::{
     url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
-    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, RectI32, ShortcutKey,
-    Tab, TabEvent, TabId, DEFAULT_ZOOM, NEW_TAB_URL,
+    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, LifecyclePolicy,
+    RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, DEFAULT_ZOOM, NEW_TAB_URL,
 };
 use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
 use vbrowser_ui::{
@@ -25,6 +25,9 @@ use crate::{actions::*, app_windows, keymap};
 
 mod find;
 mod fullscreen;
+mod lifecycle;
+
+pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
 mod tabs;
 
 pub struct BrowserWindow {
@@ -45,6 +48,7 @@ pub struct BrowserWindow {
     finding: Option<TabId>,
     /// When the last search was started (see `find.rs`).
     searched_at: Option<Instant>,
+    lifecycle_policy: LifecyclePolicy,
     fullscreen: Fullscreen,
     /// Whether the window has been asked to be fullscreen.
     window_is_fullscreen: bool,
@@ -107,6 +111,8 @@ impl BrowserWindow {
             cx.on_release(|this, _| this.close_all_pages()),
         ];
 
+        Self::start_lifecycle_timer(window, cx);
+
         // Close the pages while the window they live in still exists.
         let view = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
@@ -134,6 +140,7 @@ impl BrowserWindow {
             find_bar,
             finding: None,
             searched_at: None,
+            lifecycle_policy: crate::lifecycle_policy(),
             fullscreen: Fullscreen::default(),
             window_is_fullscreen: false,
             hovered_tab: None,
@@ -156,10 +163,24 @@ impl BrowserWindow {
     /// operation (open, close, reopen, switch) ends here.
     fn reconcile_pages(&mut self) {
         if let Some(engine) = &self.engine {
-            for tab in &self.state.tabs {
+            // A discarded tab has no page until it is activated.
+            for tab in self
+                .state
+                .tabs
+                .iter()
+                .filter(|t| t.lifecycle != TabLifecycle::Discarded)
+            {
                 self.pages.entry(tab.id).or_insert_with(|| {
                     let url = (tab.url != NEW_TAB_URL).then(|| tab.url.clone());
-                    engine.create_page(tab.id, url)
+                    let page = engine.create_page(tab.id, url);
+                    // A revived tab gets back what a page does not remember itself.
+                    if tab.zoom != DEFAULT_ZOOM {
+                        page.set_zoom(tab.zoom);
+                    }
+                    if tab.muted {
+                        page.set_muted(true);
+                    }
+                    page
                 });
             }
         }
@@ -402,6 +423,9 @@ impl BrowserWindow {
 
     /// After the model changed which tabs exist or which is active.
     fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(active) = self.state.active {
+            self.state.wake(active);
+        }
         if self.finding != self.state.active {
             self.close_find(window, cx);
         }

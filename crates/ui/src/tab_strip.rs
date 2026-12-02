@@ -31,6 +31,8 @@ pub struct TabItem {
     pub pinned: bool,
     pub audible: bool,
     pub muted: bool,
+    /// The page is suspended or gone (the tab lingers); its icon is shown dimmed.
+    pub dimmed: bool,
     /// Decoded favicon, if the page has one.
     pub favicon: Option<Arc<gpui::Image>>,
 }
@@ -190,7 +192,17 @@ impl RenderOnce for TabStrip {
 }
 
 /// The 16px picture at the start of a tab: state first, then the page's own icon.
+/// The icon, dimmed while the tab has no live page (suspended or discarded).
 fn tab_icon(tab: &TabItem, p: &Palette) -> AnyElement {
+    let icon = tab_icon_of(tab, p);
+    if tab.dimmed {
+        div().opacity(0.5).child(icon).into_any_element()
+    } else {
+        icon
+    }
+}
+
+fn tab_icon_of(tab: &TabItem, p: &Palette) -> AnyElement {
     if tab.crashed {
         Icon::CircleAlert.svg(16., p.danger).into_any_element()
     } else if tab.loading {

@@ -37,6 +37,9 @@ pub trait PageView {
     /// Whether Escape in the page is reported as [`EngineEvent::EscapePressed`] and kept from it.
     fn set_capture_escape(&self, capture: bool);
     fn set_muted(&self, muted: bool);
+    /// Suspends a hidden page: scripts stop and memory is partly returned. Resumes by itself when
+    /// the page is shown again.
+    fn suspend(&self);
     /// Page rectangle in physical pixels, relative to the parent window's client area.
     fn set_bounds(&self, physical: RectI32);
     fn set_visible(&self, visible: bool);

@@ -12,7 +12,7 @@ use futures::channel::mpsc::UnboundedSender;
 use vbrowser_core::{EngineEvent, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
-    ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+    ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler,
 };
 use windows::{
     core::Interface,
@@ -90,6 +90,7 @@ enum Cmd {
     ExitFullscreen,
     CaptureEscape(bool),
     SetMuted(bool),
+    Suspend,
     Focus,
 }
 
@@ -136,8 +137,9 @@ impl PageHandle {
 
 /// Runs `cmd` now if the page is ready, queues it if not, drops it if the page is closed.
 fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
-    let (controller, webview, finder) = {
-        let mut inner = page.borrow_mut();
+    let (controller, webview, finder, tab, sender) = {
+        let mut guard = page.borrow_mut();
+        let inner = &mut *guard;
         match &mut inner.state {
             State::Pending(queue) => {
                 queue.retain(|earlier| !cmd.supersedes(earlier));
@@ -177,13 +179,22 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
                     ready.controller.clone(),
                     ready.webview.clone(),
                     ready.finder.clone(),
+                    inner.tab,
+                    inner.sender.clone(),
                 )
             }
             State::Closed => return,
         }
     };
     // The borrow is released: COM calls may call back into event handlers.
-    run(&controller, &webview, finder.as_deref(), cmd);
+    let page = Live {
+        controller: &controller,
+        webview: &webview,
+        finder: finder.as_deref(),
+        tab,
+        sender: &sender,
+    };
+    run(&page, cmd);
 }
 
 impl PageView for PageHandle {
@@ -229,6 +240,9 @@ impl PageView for PageHandle {
     fn set_capture_escape(&self, capture: bool) {
         self.send(Cmd::CaptureEscape(capture));
     }
+    fn suspend(&self) {
+        self.send(Cmd::Suspend);
+    }
     fn set_muted(&self, muted: bool) {
         self.send(Cmd::SetMuted(muted));
     }
@@ -258,12 +272,23 @@ fn to_rect(r: RectI32) -> RECT {
     }
 }
 
-fn run(
-    controller: &ICoreWebView2Controller,
-    webview: &ICoreWebView2,
-    finder: Option<&Finder>,
-    cmd: Cmd,
-) {
+/// What a command needs of a live page.
+struct Live<'a> {
+    controller: &'a ICoreWebView2Controller,
+    webview: &'a ICoreWebView2,
+    finder: Option<&'a Finder>,
+    tab: TabId,
+    sender: &'a UnboundedSender<TabEvent>,
+}
+
+fn run(page: &Live, cmd: Cmd) {
+    let Live {
+        controller,
+        webview,
+        finder,
+        tab,
+        sender,
+    } = *page;
     // Find has its own object; without it (old runtime) these commands do nothing.
     let with_finder = |op: &dyn Fn(&Finder) -> windows::core::Result<()>| match finder {
         Some(finder) => op(finder),
@@ -293,7 +318,8 @@ fn run(
             ),
             Cmd::Stop => webview.Stop(),
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
-            Cmd::SetVisible(v) => controller.SetIsVisible(*v),
+            Cmd::SetVisible(v) => set_visible(webview, controller, *v, tab, sender),
+            Cmd::Suspend => suspend(webview, tab, sender),
             Cmd::SetZoom(factor) => controller.SetZoomFactor(*factor),
             Cmd::Find(term) => with_finder(&|f| f.start(term)),
             Cmd::FindStep { forward } => with_finder(&|f| f.step(*forward)),
@@ -330,7 +356,8 @@ pub(super) fn fail(page: &Weak<RefCell<PageInner>>, message: String) {
         return;
     };
     let (tab, sender, was_pending) = {
-        let mut inner = page.borrow_mut();
+        let mut guard = page.borrow_mut();
+        let inner = &mut *guard;
         let was_pending = matches!(inner.state, State::Pending(_));
         if was_pending {
             inner.state = State::Closed;
@@ -415,6 +442,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         // active one, so two pages are never stacked.
         // SAFETY: live interface on its creating thread.
         unsafe { ready.controller.SetIsVisible(false)? };
+        set_memory_level(&ready.webview, true);
         handlers::register(
             &ready.controller,
             &ready.webview,
@@ -435,7 +463,8 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
     }
 
     let queued = {
-        let mut inner = page.borrow_mut();
+        let mut guard = page.borrow_mut();
+        let inner = &mut *guard;
         match std::mem::replace(&mut inner.state, State::Ready(ready)) {
             State::Pending(queue) => queue,
             _ => Vec::new(),
@@ -445,4 +474,75 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
     for cmd in queued {
         dispatch(&page, cmd);
     }
+}
+
+/// Shows or hides the page. A hidden page is asked to use less memory; a shown one gets its normal
+/// budget back and, if it was suspended, is resumed.
+fn set_visible(
+    webview: &ICoreWebView2,
+    controller: &ICoreWebView2Controller,
+    visible: bool,
+    tab: TabId,
+    sender: &UnboundedSender<TabEvent>,
+) -> windows::core::Result<()> {
+    // Showing a suspended page makes WebView2 resume it by itself, so look first: the app has to
+    // be told that the tab is live again.
+    let mut was_suspended = false;
+    if visible {
+        if let Ok(webview3) = webview.cast::<ICoreWebView2_3>() {
+            let mut suspended = windows::core::BOOL(0);
+            // SAFETY: live interface used on its creating thread.
+            was_suspended =
+                unsafe { webview3.IsSuspended(&mut suspended) }.is_ok() && suspended.as_bool();
+        }
+    }
+    // SAFETY: live interface used on its creating thread.
+    unsafe { controller.SetIsVisible(visible)? };
+    set_memory_level(webview, !visible);
+    if was_suspended {
+        tracing::debug!(?tab, "page resumed");
+        let _ = sender.unbounded_send(TabEvent {
+            tab,
+            event: EngineEvent::Suspended(false),
+        });
+    }
+    Ok(())
+}
+
+/// `MemoryUsageTargetLevel`: LOW lets the engine trim a hidden page; NORMAL is the default. Needs
+/// `ICoreWebView2_19`; older runtimes just keep the default.
+pub(super) fn set_memory_level(webview: &ICoreWebView2, low: bool) {
+    let Ok(webview19) = webview.cast::<ICoreWebView2_19>() else {
+        return;
+    };
+    let level = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    // SAFETY: live interface used on its creating thread.
+    if let Err(e) = unsafe { webview19.SetMemoryUsageTargetLevel(level) } {
+        tracing::debug!(error = %e, "could not set the memory usage level");
+    }
+}
+
+/// Suspends a hidden page (scripts and timers stop, memory is partly given back).
+fn suspend(
+    webview: &ICoreWebView2,
+    tab: TabId,
+    sender: &UnboundedSender<TabEvent>,
+) -> windows::core::Result<()> {
+    let webview3 = webview.cast::<ICoreWebView2_3>()?;
+    let sender = sender.clone();
+    let done = TrySuspendCompletedHandler::create(Box::new(move |result, suspended| {
+        let on = result.is_ok() && suspended;
+        tracing::debug!(?tab, on, "page suspend finished");
+        let _ = sender.unbounded_send(TabEvent {
+            tab,
+            event: EngineEvent::Suspended(on),
+        });
+        Ok(())
+    }));
+    // SAFETY: live interface used on its creating thread; the handler is ref-counted by COM.
+    unsafe { webview3.TrySuspend(&done) }
 }

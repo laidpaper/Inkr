@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use crate::{
     events::EngineEvent,
-    tab::{ClosedTab, Tab, TabId},
+    tab::{ClosedTab, Tab, TabId, TabLifecycle},
 };
 
 /// URL of the page opened when the last tab is closed (a real new-tab page comes later).
@@ -74,8 +74,48 @@ impl BrowserState {
             .map_or(self.tabs.len(), |i| i + 1);
         let at = self.slot_for(false, at);
         self.tabs.insert(at, Tab::new(id, url.to_owned()));
-        self.active = Some(id);
+        self.make_active(id);
         id
+    }
+
+    /// Adds a tab that has no page yet (a restored one): only its address and title are known. It
+    /// is not activated and costs nothing until it is.
+    pub fn open_discarded(&mut self, url: &str, title: &str, after: Option<TabId>) -> TabId {
+        let id = self.next_tab_id();
+        let at = after
+            .and_then(|a| self.index_of(a))
+            .map_or(self.tabs.len(), |i| i + 1);
+        let at = self.slot_for(false, at);
+        let mut tab = Tab::new(id, url.to_owned());
+        tab.title = title.to_owned();
+        tab.lifecycle = TabLifecycle::Discarded;
+        self.tabs.insert(at, tab);
+        id
+    }
+
+    /// Gives a discarded tab a page again (it was activated). Returns whether it was discarded.
+    pub fn wake(&mut self, id: TabId) -> bool {
+        match self.tab_mut(id) {
+            Some(tab) if tab.lifecycle == TabLifecycle::Discarded => {
+                tab.lifecycle = TabLifecycle::Live;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Drops the page of a background tab, keeping what is shown of it (address, title, icon).
+    pub fn discard(&mut self, id: TabId) {
+        if self.active == Some(id) {
+            return;
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.lifecycle = TabLifecycle::Discarded;
+            tab.loading = false;
+            tab.audible = false;
+            tab.can_go_back = false;
+            tab.can_go_forward = false;
+        }
     }
 
     /// Opens a tab behind the current one: after its `opener` and the tabs already opened from
@@ -110,7 +150,7 @@ impl BrowserState {
         tab.title = title;
         tab.pinned = pinned;
         self.tabs.insert(index + 1, tab);
-        self.active = Some(new);
+        self.make_active(new);
         Some(new)
     }
 
@@ -195,20 +235,33 @@ impl BrowserState {
         if self.active == Some(id) {
             // After `remove`, the old right neighbour sits at `index`.
             let next = index.min(self.tabs.len() - 1);
-            self.active = Some(self.tabs[next].id);
+            let id = self.tabs[next].id;
+            self.make_active(id);
         }
         self.active
     }
 
     pub fn activate(&mut self, id: TabId) -> bool {
-        match self.tab_mut(id) {
-            Some(tab) => {
-                tab.last_active = Instant::now();
-                self.active = Some(id);
-                true
-            }
-            None => false,
+        if self.tab(id).is_none() {
+            return false;
         }
+        self.make_active(id);
+        true
+    }
+
+    /// Makes `id` the active tab, noting when the previous one went to the background: the
+    /// lifecycle manager counts how long a tab has been hidden from that.
+    fn make_active(&mut self, id: TabId) {
+        let now = Instant::now();
+        if let Some(previous) = self.active.filter(|p| *p != id) {
+            if let Some(tab) = self.tab_mut(previous) {
+                tab.last_active = now;
+            }
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.last_active = now;
+        }
+        self.active = Some(id);
     }
 
     /// Next tab, wrapping around.
@@ -262,7 +315,7 @@ impl BrowserState {
         tab.pinned = closed.pinned;
         let at = self.slot_for(closed.pinned, closed.index);
         self.tabs.insert(at, tab);
-        self.active = Some(id);
+        self.make_active(id);
         Some(id)
     }
 
@@ -303,6 +356,12 @@ impl BrowserState {
                 tab.crashed = true;
                 tab.loading = false;
             }
+            // Only a page that has one can be suspended or resumed.
+            EngineEvent::Suspended(on) => match (tab.lifecycle, *on) {
+                (TabLifecycle::Live, true) => tab.lifecycle = TabLifecycle::Suspended,
+                (TabLifecycle::Suspended, false) => tab.lifecycle = TabLifecycle::Live,
+                _ => {}
+            },
             EngineEvent::AudibleChanged(audible) => tab.audible = *audible,
             EngineEvent::MutedChanged(muted) => tab.muted = *muted,
             EngineEvent::ZoomChanged(factor) => tab.zoom = *factor,
@@ -743,6 +802,70 @@ mod tests {
         // Going somewhere else replaces it.
         s.apply(id, &report("https://b.test/"));
         assert_eq!(url(&s), "https://b.test/");
+    }
+
+    #[test]
+    fn a_tab_is_stamped_when_it_goes_to_the_background() {
+        let (mut s, ids) = with_tabs(2);
+        let long_ago = Instant::now() - std::time::Duration::from_millis(1);
+        for tab in &mut s.tabs {
+            tab.last_active = long_ago;
+        }
+        // Tab 1 is in front; switching to tab 0 stamps both.
+        s.activate(ids[0]);
+        assert!(s.tab(ids[1]).is_some_and(|t| t.last_active > long_ago));
+        assert!(s.tab(ids[0]).is_some_and(|t| t.last_active > long_ago));
+        // Opening a tab stamps the one it hides.
+        for tab in &mut s.tabs {
+            tab.last_active = long_ago;
+        }
+        s.open_tab("https://n.test", None);
+        assert!(s.tab(ids[0]).is_some_and(|t| t.last_active > long_ago));
+        assert!(s.tab(ids[1]).is_some_and(|t| t.last_active == long_ago));
+    }
+
+    #[test]
+    fn discarded_tabs_keep_what_is_shown_and_wake_up_on_activation() {
+        let mut s = BrowserState::new();
+        let a = s.open_tab("https://a.test", None);
+        let b = s.open_discarded("https://b.test", "Bee", Some(a));
+        assert_eq!(s.active, Some(a), "restoring does not switch tabs");
+        let tab = s.tab(b).expect("tab");
+        assert_eq!(
+            (tab.lifecycle, tab.title.as_str()),
+            (TabLifecycle::Discarded, "Bee")
+        );
+        assert_eq!(s.index_of(b), Some(1));
+        // The front tab cannot be discarded; a background one can, and keeps its address.
+        s.discard(a);
+        assert_eq!(s.tab(a).map(|t| t.lifecycle), Some(TabLifecycle::Live));
+        s.activate(b);
+        assert!(!s.wake(a), "a live tab is not woken");
+        s.discard(a);
+        s.tab_mut(a).expect("tab").audible = true;
+        s.discard(a);
+        let tab = s.tab(a).expect("tab");
+        assert_eq!(tab.lifecycle, TabLifecycle::Discarded);
+        assert!(!tab.audible && tab.url == "https://a.test");
+    }
+
+    #[test]
+    fn suspending_follows_the_engine_and_only_for_pages_that_exist() {
+        let (mut s, ids) = with_tabs(1);
+        s.apply(ids[0], &EngineEvent::Suspended(true));
+        assert_eq!(
+            s.tab(ids[0]).map(|t| t.lifecycle),
+            Some(TabLifecycle::Suspended)
+        );
+        s.apply(ids[0], &EngineEvent::Suspended(false));
+        assert_eq!(s.tab(ids[0]).map(|t| t.lifecycle), Some(TabLifecycle::Live));
+        // A late event for a page that was discarded in the meantime changes nothing.
+        s.tab_mut(ids[0]).expect("tab").lifecycle = TabLifecycle::Discarded;
+        s.apply(ids[0], &EngineEvent::Suspended(true));
+        assert_eq!(
+            s.tab(ids[0]).map(|t| t.lifecycle),
+            Some(TabLifecycle::Discarded)
+        );
     }
 
     #[test]
