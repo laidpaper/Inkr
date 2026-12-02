@@ -40,7 +40,7 @@ A fast, lightweight desktop browser for Windows.
 | P1 — Browser shell UI | [phases/P1-shell-ui.md](phases/P1-shell-ui.md) | ✅ Done (closed 2026-11-27 at the user's request). Unverified: live light/dark switch, 125/150% scale, snap-layout popup, hand-test of window drag/resize. Tab drag-reorder moved to P3 |
 | P2 — Multi-tab engine | [phases/P2-multi-tab-engine.md](phases/P2-multi-tab-engine.md) | ✅ Done (closed 2026-12-01 at the user's request; smoke-tested with `scripts/tabs-smoke.ps1`). Unverified: Ctrl+Shift+T and a real link click by hand — see `phases/P2-multi-tab-engine.md` |
 | P3 — Navigation & interaction | [phases/P3-navigation.md](phases/P3-navigation.md) | ✅ Done (closed 2026-12-02 at the user's request). Built and smoke-tested (`scripts/p3-smoke.ps1`, `scripts/windows-smoke.ps1`). Unverified by hand: real key combinations in a focused page, Ctrl+wheel zoom, find on a long page, real fullscreen (F11, YouTube), DevTools, menu placement when maximized. Middle-click Back/Forward skipped (optional) |
-| P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | 🟨 In progress |
+| P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | 🟨 All tasks built and measured (`notes/perf.md`). Open: startup is 440 ms vs the 300 ms budget (GPUI platform init, follow-up in `backlog.md`); 50 restored tabs wait for P5; audio tab for 20 min by hand |
 | P5 — History, bookmarks, sessions | [phases/P5-data.md](phases/P5-data.md) | ⬜ Not started |
 | P6 — Privacy, ad-block, profiles | [phases/P6-privacy.md](phases/P6-privacy.md) | ⬜ Not started |
 | P7 — Downloads, permissions, dialogs | [phases/P7-downloads-permissions.md](phases/P7-downloads-permissions.md) | ⬜ Not started |

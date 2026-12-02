@@ -11,3 +11,4 @@
 | 10 tabs, lifecycle off, --disable-background-networking | 10 | 68 | 90 | 865 | 449 | 15 | 464.1 | 10.9 |
 | 10 tabs, lifecycle off, --renderer-process-limit=4 | 10 | 67 | 89 | 856 | 450 | 15 | 435.5 | 12 |
 | 10 tabs, lifecycle off, no flags (repeat) | 10 | 68 | 89 | 866 | 457 | 15 | 436.9 | 14.4 |
+| 20 tabs, 20 min idle | 20 | 67 | 91 | 341 | 174 | 6 | 439.8 | 23.6 |

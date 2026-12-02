@@ -70,6 +70,6 @@ that makes the browser "lightweight" — engine memory is controlled by tab life
 ## Acceptance
 - [x] `perf.md` shows before/after table; all budgets in `00-vision.md` met, or the gap is
       explained with a follow-up item. _(Startup is the one gap; follow-ups in `backlog.md`.)_
-- [ ] 50 tabs restored at startup: window interactive < 300 ms; only active tab loads.
-- [ ] Leave 20 tabs idle 20 min → engine memory drops substantially (numbers in notes).
-- [ ] Audio tab is never suspended (play music in a background tab for 20 min).
+- [ ] 50 tabs restored at startup: window interactive < 300 ms; only active tab loads. _(Only the active tab loads: checked with restored-style tabs in `lifecycle-smoke.ps1`. The 300 ms is not met: 440 ms to the first frame, 90 % of it GPUI platform init. Nothing restores tabs until P5.)_
+- [x] Leave 20 tabs idle 20 min → engine memory drops substantially (numbers in notes). _(Engine private memory 452 MB → 174 MB, one renderer left; `notes/perf.md`.)_
+- [ ] Audio tab is never suspended (play music in a background tab for 20 min). _(Planner rule is unit-tested and a tone tab survived 25 s of one-second checks in `lifecycle-smoke.ps1`; the 20 minutes with real music are for you.)_

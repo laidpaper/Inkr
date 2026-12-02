@@ -140,3 +140,25 @@ the strip and toolbar), release build:
   only clones the `Arc`. The frame numbers above have no favicons (the tabs have no pages), so this
   is by construction rather than measured.
 - `SetBounds` is skipped when the rectangle is the same as the last one (since P2).
+
+## Twenty tabs idle for twenty minutes (P4 acceptance)
+`scripts/perf-run.ps1 -Tabs 20 -IdleMinutes 20`, release build, default policy; one tab in front,
+the other 19 hidden, nothing touched. Engine memory, sampled every five minutes:
+
+| Time after opening | Engine working set | Engine private | Renderers | Processes |
+|---|---|---|---|---|
+| 20 s (just opened, all 20 live) | ≈ 1,300 MB (extrapolated from the 10- and 50-tab runs) | | 20 | |
+| 5 min (the cap discarded 10; the other 9 suspended) | 388 MB | 452 MB | 10 | 15 |
+| 10 min | 389 MB | 452 MB | 10 | 15 |
+| 15 min (hidden tabs older than 15 min discarded) | **343 MB** | **177 MB** | **1** | 6 |
+| 20 min | **341 MB** | **174 MB** | 1 | 6 |
+
+- Suspending alone trims the working set but not the private memory; **discarding after 15 minutes
+  is what drops private memory from 452 MB to 174 MB** and leaves one renderer.
+- The first row was not sampled (the run was started with a 20 s settle and then sampled every five
+  minutes); it is the straight-line figure from ≈ 60 MB per live tab plus ≈ 270 MB of fixed
+  processes, so treat it as an estimate. The measured 20-tab figure with the lifecycle off is
+  between the measured 10-tab (900 MB) and 50-tab (3,335 MB) baselines.
+- Switching to a *discarded* tab (12–24 ms of UI work in that run, ≈ 40 ms until the frame) goes over
+  the 16 ms budget for the worst cases: it has to create a page. Live and suspended tabs switch in
+  2–13 ms.
