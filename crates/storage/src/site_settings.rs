@@ -14,6 +14,14 @@ pub fn site_zoom(conn: &Connection, host: &str) -> Result<Option<f64>> {
         .flatten())
 }
 
+/// Every host that has a saved zoom, with it.
+pub fn site_zoom_all(conn: &Connection) -> Result<Vec<(String, f64)>> {
+    Ok(conn
+        .prepare("SELECT host, zoom FROM site_settings WHERE zoom IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 /// Saves the zoom for `host`; `None` forgets it (back to the default).
 pub fn set_site_zoom(conn: &Connection, host: &str, zoom: Option<f64>) -> Result<()> {
     conn.execute(
@@ -50,6 +58,22 @@ mod tests {
             .query_row("SELECT count(*) FROM site_settings", [], |r| r.get(0))
             .expect("count");
         assert_eq!(rows, 1, "an empty row is removed");
+    }
+
+    #[test]
+    fn all_saved_zooms_can_be_listed() {
+        let conn = test_db();
+        assert!(site_zoom_all(&conn).expect("list").is_empty());
+        set_site_zoom(&conn, "a.test", Some(1.25)).expect("set");
+        set_site_zoom(&conn, "b.test", Some(0.5)).expect("set");
+        set_site_zoom(&conn, "c.test", Some(2.0)).expect("set");
+        set_site_zoom(&conn, "c.test", None).expect("forget");
+        let mut all = site_zoom_all(&conn).expect("list");
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            all,
+            [("a.test".to_owned(), 1.25), ("b.test".to_owned(), 0.5)]
+        );
     }
 
     #[test]

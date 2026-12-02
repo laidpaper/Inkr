@@ -81,3 +81,38 @@
   `scripts/window-find.ps1` finds the window by class `Zed::Window`); GPUI logs "unable to get
   cursor position" (no input desktop; harmless); a window that is never activated does not take
   typed text, so `Start-App` posts WM_ACTIVATE / WM_SETFOCUS after the page is ready.
+
+## 5.6 Omnibox suggestions
+- Rows come from `queries::suggest` (host prefix first, then FTS on title/address, bookmarks with a
+  bonus, ranked by frecency, 8 at most). Looked up on the storage thread; a counter drops answers to
+  text that has changed since. The list is a popup window (`ui::suggestion_list`, ADR-004).
+- **The list must never take the keyboard**, so the address bar keeps handling everything: it emits
+  `MoveSelection` for Up/Down and `RemoveSelected` for Shift+Delete (only while the list is open,
+  and it stops the key so the field does not move its cursor); Enter submits the selected row's
+  address instead of the text. The popup is created hidden (`show: false`) and shown by
+  `engine::show_without_activating` (`WS_EX_NOACTIVATE`, owned by the browser window so it stays
+  above it). A first try that opened it normally and re-activated the window afterwards left the
+  popup active on some runs, so Enter went nowhere.
+- Found: when the window is deactivated and activated again the text field gets its Focus event
+  again, whose "select all" replaced what had been typed. It now selects only if the text is still
+  the one the host put in.
+- Not done: inline autocomplete of the host (the text stays as typed), search-engine suggestions
+  (→ `backlog.md`). Shift+Delete keeps bookmarks (the star removes those).
+
+## 5.7 Per-site zoom
+- `app::site_zoom` loads `site_settings.zoom` into memory at start (`site_zoom_all`), so a
+  navigation never waits. The zoom keys and a zoom made in the page save the host's value (100%
+  forgets it); a tab that goes to another host takes the saved zoom or 100%. The host a tab's zoom
+  was last set for is kept per tab (`zoom_hosts`) because the tab's address changes the moment a
+  navigation is typed in, before the engine reports it.
+- Zoom made with Ctrl+wheel is the engine's own and ends with the next navigation; the app sets the
+  same value again from `ZoomChanged` so it sticks (as before; `BrowserState::apply` already puts
+  the value in the tab).
+
+## Tests on a hidden desktop
+- Also fixed in the scripts: the first p3/p5 checks assumed the old chrome (no bookmarks bar, badge
+  at the right edge); `Focus-Omnibox` waits 1.5 s (the focus event comes with a later frame) and says
+  again that the window is active; the test hook has `key <keystroke>` for any key with modifiers
+  (`key shift-delete`), sent outside the view's update.
+- About one run in six, the first Enter of a run was lost on the hidden desktop (cause not found;
+  the extra activation message before typing is the attempted fix).

@@ -123,6 +123,70 @@ try {
   Check "a tab that was not loaded loads when it is clicked" (WaitTitle "^find " 15)
   Check "and now there are two pages" ((LogCount "page ready") -eq 2)
   Capture "p5-restored"
+
+  "--- 5.6 suggestions"
+  function SuggestDump() {
+    Dump | Out-Null
+    return (ReadLog) -split "`n" | Where-Object { $_ -match "dump suggestions=" } | Select-Object -Last 1
+  }
+  Focus-Omnibox; TypeText "loc"
+  Start-Sleep -Milliseconds 1500
+  $s = SuggestDump
+  Check "typing lists matches in a popup" (($s -match "open=true") -and ($s -match "localhost:8936"))
+  Check "exactly one popup window is open" ((Find-Popups).Count -eq 1)
+  if ((Find-Popups).Count -ge 1) { Capture "p5-suggestions" (Find-Popups)[0] }
+  TypeText "alhost:8936/tw"
+  Start-Sleep -Milliseconds 1500
+  $s = SuggestDump
+  Check "typing goes on in the address bar while the list is open, and narrows the list" ($s -match 'suggestions=\["http://localhost:8936/two"')
+  Press 0x28 0x50   # Down
+  $s = SuggestDump
+  Check "Down selects the first row" ($s -match "selected=Some\(0\)")
+  Enter
+  Check "Enter opens the selected row" (WaitTitle "^two " 15)
+  Start-Sleep -Milliseconds 500
+  Check "and the list is gone" ((Find-Popups).Count -eq 0)
+
+  Focus-Omnibox; TypeText "localhost:8936/o"
+  Start-Sleep -Milliseconds 1500
+  Check "a list again for the next text" ((Find-Popups).Count -eq 1)
+  if ((Find-Popups).Count -ge 1) { Click 100 27 (Find-Popups)[0] }   # the first row
+  Check "clicking a row opens it" (WaitTitle "^one " 15)
+  Start-Sleep -Milliseconds 500
+  Check "and the list is gone after the click" ((Find-Popups).Count -eq 0)
+
+  Focus-Omnibox; TypeText "localhost:8936/o"
+  Start-Sleep -Milliseconds 1500
+  $historyBefore = DumpNumber "history"
+  Press 0x28 0x50
+  Send-Key "key shift-delete"
+  Start-Sleep -Milliseconds 800
+  Check "Shift+Delete forgets the selected page" ((DumpNumber "history") -eq ($historyBefore - 1))
+  Check "and with nothing left the list closes" ((Find-Popups).Count -eq 0)
+
+  Focus-Omnibox; TypeText "loc"
+  Start-Sleep -Milliseconds 1500
+  Escape
+  Start-Sleep -Milliseconds 500
+  Check "Escape closes the list" (((SuggestDump) -match "open=false") -and (Find-Popups).Count -eq 0)
+
+  "--- 5.7 per-site zoom"
+  $other = "http://127.0.0.1:$port"
+  Focus-Omnibox; TypeText "$base/one"; Enter
+  Check "a page on localhost loads at 100%" (WaitTitle "^one 1264x" 15)
+  Send-Key "ctrl-="
+  Check "Ctrl+= zooms it to 110%" (WaitTitle "^one 1149x" 8)
+  Focus-Omnibox; TypeText "$other/two"; Enter
+  Check "another site opens at 100%, not at the zoom of the one before" (WaitTitle "^two 1264x" 15)
+  Send-Key "ctrl--"
+  Check "and has a zoom of its own (90%)" (WaitTitle "^two 1404x" 8)
+  Focus-Omnibox; TypeText "$base/find"; Enter
+  Check "going back to the first site brings back its zoom" (WaitTitle "^find 1149x" 15)
+  Start-Sleep -Seconds 1
+  Restart-App "p5d"
+  Focus-Omnibox; TypeText "$other/one"; Enter
+  Check "the zoom of a site is still there after a restart" (WaitTitle "^one 1404x" 20)
+  Capture "p5-site-zoom"
   Stop-App
 } finally {
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }

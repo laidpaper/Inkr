@@ -42,3 +42,8 @@ starting it.
 - Discarded tabs lose scroll position and history; keep them when session restore exists (P5).
 - Import bookmarks from a Chrome/Edge `Bookmarks` JSON file (needs a file picker; the storage side is
   ready: `bookmark_add_folder` / `bookmark_add_url`).
+
+## From P5
+- Search-engine suggestions (DuckDuckGo `ac/`), off by default, behind a setting (P8).
+- Inline autocomplete of the host in the address bar.
+- Import bookmarks from Chrome/Edge (`Bookmarks` JSON; needs a file picker).

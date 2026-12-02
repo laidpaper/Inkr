@@ -111,7 +111,16 @@ function Escape() { Press 0x1B 0x01 }
 
 # A shortcut from the app's table, through the test hook.
 function Send-Key($stroke) { Add-Content -Path $script:commands -Value $stroke -Encoding ascii; Start-Sleep -Milliseconds 600 }
-function Focus-Omnibox() { Send-Key "ctrl-l" }
+# The focus event (which selects the old text) is handled on a later frame; on a desktop nobody looks at
+# frames come slowly, so wait before typing or the first character gets selected and replaced.
+function Focus-Omnibox() {
+  Send-Key "ctrl-l"
+  # A window nobody activated (a hidden desktop) may be treated as inactive and ignore keys such as
+  # Enter; say again that it is active.
+  [W]::PostMessage($script:h, 0x6, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+  [W]::PostMessage($script:h, 0x7, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 1500
+}
 
 # The WebView2 window that receives the visible page's mouse input.
 function Find-PageWindow() {

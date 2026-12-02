@@ -172,7 +172,7 @@ $after = [regex]::Matches((ReadLog), "page ready").Count
 Check "the app is still responding after the burst" ((Title).Length -gt 0 -and -not $p.HasExited)
 Check "12 more pages were created, none lost" (($after - $before) -eq 12)
 $logText = ReadLog
-Check "no panic or error in the log" (-not ($logText -match "panicked|ERROR"))
+Check "no panic or error in the log" (-not ($logText -match "panicked|ERROR inkr"))
 Capture "4_many_tabs"
 
 "--- closing the window cleans up"

@@ -8,7 +8,7 @@ use gpui::{
 };
 use inkr_core::{
     internal_page, is_internal_url,
-    url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
+    url_input::{host_of, resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
     zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, InternalPage,
     LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, WindowSnapshot,
     DEFAULT_ZOOM, NEW_TAB_URL,
@@ -29,6 +29,7 @@ use crate::{
     actions::*,
     app_windows, keymap,
     session::{self, Startup},
+    site_zoom,
 };
 
 mod bookmarks;
@@ -37,6 +38,7 @@ mod fullscreen;
 mod history;
 mod lifecycle;
 mod popup_menu;
+mod suggest;
 
 pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
 mod tabs;
@@ -51,6 +53,9 @@ pub struct BrowserWindow {
     content_rect: Rc<Cell<Option<RectI32>>>,
     /// Decoded favicons by tab.
     favicons: HashMap<TabId, Arc<gpui::Image>>,
+    /// The site each tab's zoom was last set for (`None`: no site yet). Not the tab's address,
+    /// which changes the moment a navigation is typed in.
+    zoom_hosts: HashMap<TabId, Option<String>>,
     /// Set when the engine could not start; shown in place of the page.
     error: Option<SharedString>,
     omnibox: Entity<Omnibox>,
@@ -58,6 +63,7 @@ pub struct BrowserWindow {
     history_page: Entity<HistoryPage>,
     bookmarks: Entity<crate::bookmarks::Bookmarks>,
     bookmarks_page: Entity<BookmarksPage>,
+    suggest: suggest::Suggest,
     /// What the history page is searching for.
     history_query: String,
     /// The first window of a run has no pages until the saved session has been read.
@@ -159,7 +165,10 @@ impl BrowserWindow {
             let last = app_windows::browser_windows(cx).len() <= 1;
             session::model(cx).update(cx, |s, cx| s.window_closing(id, last, cx));
             if let Some(view) = view.upgrade() {
-                view.update(cx, |this, _| this.close_all_pages());
+                view.update(cx, |this, cx| {
+                    this.close_suggestions(cx);
+                    this.close_all_pages();
+                });
             }
             true
         });
@@ -179,12 +188,14 @@ impl BrowserWindow {
             pages: HashMap::new(),
             content_rect: Rc::new(Cell::new(None)),
             favicons: HashMap::new(),
+            zoom_hosts: HashMap::new(),
             error,
             omnibox,
             find_bar,
             history_page,
             bookmarks,
             bookmarks_page,
+            suggest: Default::default(),
             history_query: String::new(),
             awaiting_session,
             last_reported: None,
@@ -248,6 +259,7 @@ impl BrowserWindow {
             keep
         });
         self.favicons.retain(|id, _| state.tab(*id).is_some());
+        self.zoom_hosts.retain(|id, _| state.tab(*id).is_some());
         self.load_started.retain(|id, _| state.tab(*id).is_some());
         self.apply_visibility();
     }
@@ -301,6 +313,9 @@ impl BrowserWindow {
         }
         let is_active = self.state.active == Some(tab);
         self.state.apply(tab, &event);
+        if matches!(event, EngineEvent::UrlChanged(_)) {
+            self.apply_site_zoom(tab, cx);
+        }
 
         match event {
             EngineEvent::Failed(message) => self.error = Some(message.into()),
@@ -375,11 +390,7 @@ impl BrowserWindow {
             }
             // Zoom chosen in the page (Ctrl+wheel) lasts only until the next navigation unless
             // the app adopts it.
-            EngineEvent::ZoomChanged(factor) => {
-                if let Some(page) = self.pages.get(&tab) {
-                    page.set_zoom(factor);
-                }
-            }
+            EngineEvent::ZoomChanged(factor) => self.page_zoom_changed(tab, factor, cx),
             EngineEvent::TitleChanged(title) => self.record_title(tab, &title, cx),
             EngineEvent::FindResult { active, total } if self.finding == Some(tab) => {
                 self.find_bar.update(cx, |bar, cx| {
@@ -417,14 +428,26 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        tracing::debug!(?event, "omnibox event");
         match event {
             OmniboxEvent::Submit(text) => {
-                let url = resolve(text, DEFAULT_SEARCH_TEMPLATE);
+                // A suggestion picked with the arrow keys wins over the text.
+                let url = self
+                    .selected_suggestion()
+                    .unwrap_or_else(|| resolve(text, DEFAULT_SEARCH_TEMPLATE));
+                self.close_suggestions(cx);
                 if !url.is_empty() {
                     self.navigate_active(url, window, cx);
                 }
             }
-            OmniboxEvent::Dismissed => window.focus(&self.focus_handle),
+            OmniboxEvent::Dismissed => {
+                self.close_suggestions(cx);
+                window.focus(&self.focus_handle);
+            }
+            OmniboxEvent::Edited(text) => self.suggestions_for(text.clone(), window, cx),
+            OmniboxEvent::Blurred => self.suggestions_blurred(cx),
+            OmniboxEvent::MoveSelection(step) => self.move_suggestion(*step, cx),
+            OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
             OmniboxEvent::ResetZoom => {
                 self.set_active_zoom(|_| DEFAULT_ZOOM, window, cx);
@@ -502,6 +525,48 @@ impl BrowserWindow {
         self.after_tab_change(window, cx);
     }
 
+    /// The tab went to another site: it takes that site's saved zoom (or the default).
+    fn apply_site_zoom(&mut self, tab: TabId, cx: &App) {
+        let Some(t) = self.state.tab_mut(tab) else {
+            return;
+        };
+        let host = host_of(&t.url);
+        let before = self.zoom_hosts.insert(tab, host.clone()).flatten();
+        if host == before {
+            return;
+        }
+        let zoom = host
+            .as_deref()
+            .and_then(|h| site_zoom::get(cx, h))
+            .unwrap_or(DEFAULT_ZOOM);
+        tracing::debug!(
+            ?tab,
+            ?host,
+            from = t.zoom,
+            to = zoom,
+            "site zoom on navigation"
+        );
+        if (t.zoom - zoom).abs() > 1e-6 {
+            t.zoom = zoom;
+            if let Some(page) = self.pages.get(&tab) {
+                page.set_zoom(zoom);
+            }
+        }
+    }
+
+    /// The page's zoom changed: ours (the zoom keys, a site's saved zoom) or the user's in the page
+    /// (Ctrl+wheel). The tab already holds it (`BrowserState::apply`). Zoom chosen in the page is
+    /// the engine's and lasts only until the next navigation, so it is set again from here to make
+    /// it ours; and it is saved for the site.
+    fn page_zoom_changed(&mut self, tab: TabId, factor: f64, cx: &App) {
+        if let Some(page) = self.pages.get(&tab) {
+            page.set_zoom(factor);
+        }
+        if let Some(host) = self.state.tab(tab).and_then(|t| host_of(&t.url)) {
+            site_zoom::set(cx, &host, factor);
+        }
+    }
+
     /// Changes the active tab's zoom to `next(current)`.
     fn set_active_zoom(
         &mut self,
@@ -514,6 +579,9 @@ impl BrowserWindow {
         };
         tab.zoom = next(tab.zoom);
         let factor = tab.zoom;
+        if let Some(host) = host_of(&tab.url) {
+            site_zoom::set(cx, &host, factor);
+        }
         self.with_active_page(|page| page.set_zoom(factor));
         self.sync_chrome(window, cx);
     }

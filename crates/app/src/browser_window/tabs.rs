@@ -273,6 +273,7 @@ impl BrowserWindow {
             .collect();
         let active = self.state.active.and_then(|id| self.state.index_of(id));
         tracing::info!("dump tabs={tabs:?} active={active:?}");
+        tracing::info!("{}", self.suggest.describe());
         let reply = crate::data::storage(cx).call(|conn| {
             use inkr_storage::queries::*;
             Ok((

@@ -54,6 +54,9 @@ enum Command {
     Dump,
     /// `open <url>`: a background tab, as a link opened from the active tab would be.
     OpenInBackground(String),
+    /// `key <keystroke>`: any keystroke, sent to the window as typed (`key shift-delete`). The
+    /// modifiers cannot be posted as messages: GPUI reads them from the real keyboard.
+    Typed(gpui::Keystroke),
 }
 
 fn parse(text: &str) -> Option<Command> {
@@ -62,6 +65,11 @@ fn parse(text: &str) -> Option<Command> {
     }
     if let Some(url) = text.strip_prefix("restore ") {
         return Some(Command::Restore(url.trim().to_owned()));
+    }
+    if let Some(stroke) = text.strip_prefix("key ") {
+        return gpui::Keystroke::parse(stroke.trim())
+            .ok()
+            .map(Command::Typed);
     }
     match text.strip_prefix("open ") {
         Some(url) => Some(Command::OpenInBackground(url.trim().to_owned())),
@@ -93,6 +101,16 @@ fn run(line: &str, cx: &mut App) {
         return;
     };
     let result = handle.update(cx, |root, window, cx| {
+        // Typed keys go through the window to whatever has focus, which may update the view:
+        // not from inside an update of it.
+        let command = match command {
+            Command::Typed(keystroke) => {
+                tracing::debug!(%stroke, "test hook");
+                window.dispatch_keystroke(keystroke, cx);
+                return;
+            }
+            other => other,
+        };
         let view: Result<Entity<BrowserWindow>, _> = root.view().clone().downcast();
         if let Ok(view) = view {
             tracing::debug!(%stroke, "test hook");
@@ -101,6 +119,7 @@ fn run(line: &str, cx: &mut App) {
                 Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
                 Command::Restore(url) => this.restore_tab(&url, cx),
                 Command::Dump => this.dump_state(window, cx),
+                Command::Typed(_) => {}
             });
         }
     });

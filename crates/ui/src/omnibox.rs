@@ -1,9 +1,12 @@
 //! The address bar (spec §5 "Omnibox"). Shows the URL with the host emphasised when idle and a
 //! text input when focused. Emits events; knows nothing about the engine.
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
-    div, point, prelude::*, px, App, BoxShadow, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, HighlightStyle, IntoElement, Render, SharedString, StyledText, Subscription, Window,
+    canvas, div, point, prelude::*, px, App, Bounds, BoxShadow, Context, Entity, EventEmitter,
+    FocusHandle, Focusable, HighlightStyle, IntoElement, KeyDownEvent, Pixels, Render,
+    SharedString, StyledText, Subscription, Window,
 };
 use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
 use inkr_core::url_input::display_parts;
@@ -29,6 +32,14 @@ pub enum OmniboxEvent {
     ToggleBookmark,
     /// The zoom badge was clicked.
     ResetZoom,
+    /// The user changed the text (typing, pasting, deleting; not the address being put in).
+    Edited(String),
+    /// The text field lost focus.
+    Blurred,
+    /// Up or Down while suggestions are shown: move the selection this many rows.
+    MoveSelection(isize),
+    /// Shift+Delete on a selected suggestion.
+    RemoveSelected,
 }
 
 pub struct Omnibox {
@@ -39,6 +50,12 @@ pub struct Omnibox {
     zoom: Option<u32>,
     /// The star: `None` for a page that cannot be bookmarked, else whether it is.
     bookmark: Option<bool>,
+    /// The last text put in by the host, which is not an edit when it comes back as a change.
+    set_text: SharedString,
+    /// Whether suggestions are shown: then the arrow keys and Shift+Delete are theirs.
+    suggestions_open: bool,
+    /// Where the pill was last drawn, in window coordinates (for placing the suggestions).
+    bounds: Rc<Cell<Bounds<Pixels>>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -50,7 +67,7 @@ impl Omnibox {
         let subscription = cx.subscribe_in(
             &input,
             window,
-            |_this: &mut Self,
+            |this: &mut Self,
              input: &Entity<InputState>,
              event: &InputEvent,
              window: &mut Window,
@@ -64,12 +81,24 @@ impl Omnibox {
                     // Focusing the address bar selects the whole URL. Done here rather than
                     // right after `focus()`, when the input is guaranteed to be the focused
                     // element the action is dispatched to.
-                    window.dispatch_action(Box::new(SelectAll), cx);
+                    // Not when the user has typed since: the suggestion list opening and giving the
+                    // window back re-focuses the field, and must not select what was typed.
+                    if input.read(cx).value().as_ref() == this.set_text.as_ref() {
+                        window.dispatch_action(Box::new(SelectAll), cx);
+                    }
                     cx.emit(OmniboxEvent::Focused);
                     cx.notify();
                 }
-                InputEvent::Blur => cx.notify(),
-                InputEvent::Change => {}
+                InputEvent::Blur => {
+                    cx.emit(OmniboxEvent::Blurred);
+                    cx.notify();
+                }
+                InputEvent::Change => {
+                    let text = input.read(cx).value().to_string();
+                    if text != this.set_text.as_ref() {
+                        cx.emit(OmniboxEvent::Edited(text));
+                    }
+                }
             },
         );
         Self {
@@ -77,6 +106,9 @@ impl Omnibox {
             url: SharedString::default(),
             zoom: None,
             bookmark: None,
+            set_text: SharedString::default(),
+            suggestions_open: false,
+            bounds: Rc::new(Cell::new(Bounds::default())),
             _subscriptions: vec![subscription],
         }
     }
@@ -112,12 +144,45 @@ impl Omnibox {
         } else {
             SharedString::default()
         };
+        self.set_text = url.clone();
         self.input.update(cx, |input, cx| {
             input.set_value(url, window, cx);
             input.focus(window, cx);
         });
         // Select here too: if the input already had focus (Ctrl+L twice) no focus event follows.
         window.dispatch_action(Box::new(SelectAll), cx);
+    }
+
+    /// Tells the omnibox whether suggestions are shown.
+    pub fn set_suggestions_open(&mut self, open: bool) {
+        self.suggestions_open = open;
+    }
+
+    /// The text field's current text.
+    pub fn text(&self, cx: &App) -> String {
+        self.input.read(cx).value().to_string()
+    }
+
+    /// The pill's bounds in window coordinates, as of the last frame.
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds.get()
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if !self.suggestions_open {
+            return;
+        }
+        let key = event.keystroke.key.as_str();
+        let modifiers = &event.keystroke.modifiers;
+        let plain = !modifiers.control && !modifiers.alt && !modifiers.platform;
+        match key {
+            "down" if plain => cx.emit(OmniboxEvent::MoveSelection(1)),
+            "up" if plain => cx.emit(OmniboxEvent::MoveSelection(-1)),
+            "delete" if plain && modifiers.shift => cx.emit(OmniboxEvent::RemoveSelected),
+            _ => return,
+        }
+        // The text field would move its cursor.
+        cx.stop_propagation();
     }
 
     pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
@@ -183,6 +248,9 @@ impl Render for Omnibox {
 
         div()
             .id("omnibox")
+            .on_key_down(
+                cx.listener(|this, event: &KeyDownEvent, _window, cx| this.on_key(event, cx)),
+            )
             .on_action(cx.listener(|_, _: &Escape, _window, cx| cx.emit(OmniboxEvent::Dismissed)))
             .flex_1()
             .min_w_0()
@@ -209,6 +277,13 @@ impl Render for Omnibox {
             .text_size(px(type_scale::UI_L))
             .text_color(p.text)
             .child(site_icon.svg(metrics::ICON_OMNIBOX, p.text_3))
+            .child({
+                // Records where the pill is, for the suggestions window.
+                let bounds = self.bounds.clone();
+                canvas(move |at, _, _| bounds.set(at), |_, _, _, _| {})
+                    .absolute()
+                    .size_full()
+            })
             .child(
                 div()
                     .relative()

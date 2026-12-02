@@ -9,6 +9,7 @@ pub mod fonts;
 pub mod history_page;
 pub mod icons;
 pub mod omnibox;
+pub mod suggestion_list;
 pub mod tab_layout;
 pub mod tab_strip;
 pub mod theme;

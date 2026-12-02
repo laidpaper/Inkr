@@ -134,6 +134,11 @@ pub fn history_delete(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn.execute("DELETE FROM history WHERE id = ?1", [id])? > 0)
 }
 
+/// Removes the entry for an address (Shift+Delete on a suggestion). Returns whether it existed.
+pub fn history_delete_url(conn: &Connection, url: &str) -> Result<bool> {
+    Ok(conn.execute("DELETE FROM history WHERE url = ?1", [url])? > 0)
+}
+
 /// Forgets every visit between `from_ms` and `to_ms` (inclusive). An address with visits outside
 /// the range stays, with its count and last visit worked out from what is left; one with none
 /// left goes. Returns how many addresses went.
@@ -303,6 +308,17 @@ mod tests {
         assert!(find("zzz").is_empty());
         assert!(find("   ").is_empty(), "nothing to search for");
         assert!(find("\"*()").is_empty(), "punctuation is not a query");
+    }
+
+    #[test]
+    fn an_entry_can_be_deleted_by_its_address() {
+        let conn = test_db();
+        visit(&conn, "https://a.test/", "Alpha", 1);
+        assert!(history_delete_url(&conn, "https://a.test/").expect("delete"));
+        assert!(!history_delete_url(&conn, "https://a.test/").expect("again"));
+        assert!(history_find(&conn, "https://a.test/")
+            .expect("find")
+            .is_none());
     }
 
     #[test]

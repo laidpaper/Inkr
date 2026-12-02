@@ -5,4 +5,5 @@ mod find;
 mod handlers;
 pub mod host;
 pub mod page;
+pub mod popup;
 mod util;

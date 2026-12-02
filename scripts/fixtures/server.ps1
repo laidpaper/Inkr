@@ -29,6 +29,8 @@ function Article($n) {
 
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
+# A second host name for the same pages (per-site settings need two sites).
+try { $listener.Prefixes.Add("http://127.0.0.1:$Port/") } catch {}
 $listener.Start()
 try {
   while ($listener.IsListening) {

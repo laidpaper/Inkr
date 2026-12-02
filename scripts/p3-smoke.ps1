@@ -20,6 +20,7 @@ function Requests($path) { return @(Get-Content $serverLog | Where-Object { $_ -
 
 try {
   Start-App "p3"
+  Send-Key "ctrl-shift-b"   # the bookmarks bar (P5) is shown by default; these checks measure without it
 
   "--- 3.2 navigation"
   Focus-Omnibox; TypeText "$base/one"; Enter
@@ -62,7 +63,7 @@ try {
   Check "Ctrl+- steps back to 110%" (WaitTitle "^two 1149x" 8)
   Focus-Omnibox; TypeText "$base/one"; Enter
   Check "the zoom stays after navigating" (WaitTitle "^one 1149x" 10)
-  Click 1182 70   # the zoom badge at the right end of the address bar
+  Click 1150 70   # the zoom badge at the right end of the address bar (left of the star)
   Check "clicking the badge resets to 100%" (WaitTitle "^one 1264x" 8)
 
   # Ctrl+wheel inside the page: the engine reports the change, the app adopts it. A *posted* wheel

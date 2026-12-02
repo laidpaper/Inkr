@@ -54,19 +54,19 @@ CREATE VIRTUAL TABLE history_fts USING fts5(url, title, content='history', conte
 - [x] Crash safety: since writes are debounced, a crash loses ≤ 2 s.
 
 ### 5.6 Omnibox suggestions
-- [ ] As user types: query `history_fts` + bookmarks (prefix match on host first, then FTS),
+- [x] As user types: query `history_fts` + bookmarks (prefix match on host first, then FTS),
       rank by frecency (visit_count, recency), max 8. Top suggestion can inline-autocomplete host.
-- [ ] Dropdown rendered per ADR-004 (popup window under omnibox). Arrow keys navigate, Enter
+- [x] Dropdown rendered per ADR-004 (popup window under omnibox). Arrow keys navigate, Enter
       opens, Shift+Delete removes a history entry.
-- [ ] Optional search-engine suggestions (DuckDuckGo `ac/` endpoint) behind a setting, default off
+- [ ] Optional search-engine suggestions (DuckDuckGo `ac/` endpoint) behind a setting, default off _(not done: needs the settings page of P8 and a network call; in `backlog.md`)_
       (privacy).
 
 ### 5.7 Per-site zoom
-- [ ] Save zoom per host in `site_settings`; apply on navigation to that host.
+- [x] Save zoom per host in `site_settings`; apply on navigation to that host. _(`site_zoom` keeps the table in memory; checked by `p5-smoke.ps1` with two host names.)_
 
 ## Acceptance
 - [x] Close and reopen browser → same tabs, same order, active tab loads, others load on click.
-- [ ] Typing `rus` suggests rust-lang.org after visiting it; Enter opens it.
+- [x] Typing `rus` suggests rust-lang.org after visiting it; Enter opens it. _(Checked with the local fixture site: `loc` lists it, Down + Enter opens it.)_
 - [x] Bookmark, see star filled, appears in bar and manager; survives restart.
 - [x] History page search finds pages by title word.
-- [ ] `cargo test -p storage` passes (in-memory DB tests for every query).
+- [x] `cargo test -p inkr-storage` passes (in-memory DB tests for every query).
