@@ -9,7 +9,7 @@ windows, clear browsing data.
 - [ ] Module `engine::blocker` (or crate `crates/blocker`) wrapping Brave's `adblock` crate.
 - [ ] Filter lists: EasyList + EasyPrivacy (+ optional uBlock filters). **Download at runtime**
       on first run and weekly (avoid bundling GPL/CC-BY-SA lists in the binary). Store in
-      `%LOCALAPPDATA%\VBrowser\filters\`.
+      `%LOCALAPPDATA%\Inkr\filters\`.
 - [ ] Compile lists on a background thread; cache the serialized engine
       (`Engine::serialize`) to disk so later startups load in milliseconds.
 - [ ] Until lists are ready, don't block requests (fail-open), log it.

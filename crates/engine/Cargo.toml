@@ -1,10 +1,10 @@
 [package]
-name = "vbrowser-engine"
+name = "inkr-engine"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-vbrowser-core.workspace = true
+inkr-core.workspace = true
 webview2-com.workspace = true
 windows.workspace = true
 raw-window-handle.workspace = true

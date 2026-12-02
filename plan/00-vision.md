@@ -24,7 +24,7 @@ and built-in privacy.
 - Writing or forking a rendering engine.
 
 ## Performance budgets
-These are checked in P4 with real measurements. "Our process" = `vbrowser.exe` only;
+These are checked in P4 with real measurements. "Our process" = `inkr.exe` only;
 "engine" = the `msedgewebview2.exe` process tree.
 
 | Metric | Budget | How measured |

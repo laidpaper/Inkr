@@ -2,7 +2,7 @@
 //! these; `BrowserWindow` handles them.
 
 gpui::actions!(
-    vbrowser,
+    inkr,
     [
         NewTab,
         CloseTab,

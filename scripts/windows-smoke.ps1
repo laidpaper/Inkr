@@ -1,6 +1,6 @@
 # Smoke test for multiple windows (P3 task 3.9): no cross-talk between windows, closing one leaves
 # the others working, closing the last quits. Message-only, like p3-smoke.ps1; needs a debug build
-# and no other V-Browser running.
+# and no other Inkr running.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\windows-smoke.ps1
 $Repo = Split-Path -Parent $PSScriptRoot

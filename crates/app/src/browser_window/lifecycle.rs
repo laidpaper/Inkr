@@ -1,11 +1,11 @@
 //! Background tabs give their memory back: suspended after a while, discarded after a long while
-//! or when there are too many. The rules are `vbrowser_core::plan_lifecycle`; this applies them.
+//! or when there are too many. The rules are `inkr_core::plan_lifecycle`; this applies them.
 
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Window};
-use vbrowser_core::{plan_lifecycle, Transition};
-use vbrowser_engine::PageView as _;
+use inkr_core::{plan_lifecycle, Transition};
+use inkr_engine::PageView as _;
 
 use super::BrowserWindow;
 

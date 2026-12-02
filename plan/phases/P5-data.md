@@ -7,7 +7,7 @@ per-site zoom.
 
 ### 5.1 Storage crate
 - [ ] `crates/storage` with `rusqlite` (`bundled`). DB at
-      `%LOCALAPPDATA%\VBrowser\Profiles\<profile>\vbrowser.db`.
+      `%LOCALAPPDATA%\Inkr\Profiles\<profile>\inkr.db`.
 - [ ] `PRAGMA journal_mode=WAL; synchronous=NORMAL;`.
 - [ ] Simple migration system: `user_version` pragma + ordered SQL migrations in code.
 - [ ] All DB access on a **dedicated background thread** (`std::thread` + channel of commands

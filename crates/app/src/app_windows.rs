@@ -19,7 +19,7 @@ pub fn open(cx: &mut App, bounds: Option<Bounds<Pixels>>) -> anyhow::Result<()> 
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             // The tab strip is the title bar (ADR-005): no native caption.
             titlebar: Some(TitlebarOptions {
-                title: Some("V-Browser".into()),
+                title: Some("Inkr".into()),
                 appears_transparent: true,
                 ..Default::default()
             }),

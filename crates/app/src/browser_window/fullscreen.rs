@@ -1,9 +1,9 @@
 //! Fullscreen: F11 and page elements (videos). In both, the tab strip and toolbar go away and the
-//! page fills the window. The rules live in `vbrowser_core::Fullscreen`; this applies them.
+//! page fills the window. The rules live in `inkr_core::Fullscreen`; this applies them.
 
 use gpui::{Context, Window};
-use vbrowser_core::TabId;
-use vbrowser_engine::PageView as _;
+use inkr_core::TabId;
+use inkr_engine::PageView as _;
 
 use super::BrowserWindow;
 

@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
-use vbrowser_core::{EngineEvent, RectI32, TabEvent, TabId};
+use inkr_core::{EngineEvent, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
     ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler,

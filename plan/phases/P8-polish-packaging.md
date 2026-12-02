@@ -31,23 +31,23 @@ browser registration, crash/log handling.
       or `WM_COPYDATA`) and opens a new tab.
 
 ### 8.4 Default browser
-- [ ] Register as a browser: ProgID `VBrowserHTML`, `Capabilities` (URL associations http/https,
+- [ ] Register as a browser: ProgID `InkrHTML`, `Capabilities` (URL associations http/https,
       file associations .html/.htm/.pdf?), `RegisteredApplications` — done by the installer
       (HKCU for per-user install).
 - [ ] "Make default" button opens Windows Default Apps settings
       (`ms-settings:defaultapps`), since apps can't set it silently on Windows 10/11.
-- [ ] Handle command line: `vbrowser.exe <url>` opens URL.
+- [ ] Handle command line: `inkr.exe <url>` opens URL.
 
 ### 8.5 Packaging
 - [ ] App icon (`.ico`) embedded via `winres`/`embed-resource` build script + version info.
 - [ ] Installer: Inno Setup or WiX (`cargo-wix`). Per-user install to
-      `%LOCALAPPDATA%\Programs\VBrowser` (no admin needed). Start menu shortcut, uninstaller,
+      `%LOCALAPPDATA%\Programs\Inkr` (no admin needed). Start menu shortcut, uninstaller,
       registry entries from 8.4.
 - [ ] Optional: chain WebView2 Evergreen bootstrapper in installer if runtime missing.
 - [ ] Code signing (later; note SmartScreen will warn for unsigned installers).
 
 ### 8.6 Reliability
-- [ ] Panic hook writes a crash log (`%LOCALAPPDATA%\VBrowser\crashes\`) before abort.
+- [ ] Panic hook writes a crash log (`%LOCALAPPDATA%\Inkr\crashes\`) before abort.
 - [ ] Rolling log files capped at ~10 MB total.
 - [ ] Auto-update: backlog (e.g. check GitHub releases JSON, download installer) — not in M4.
 

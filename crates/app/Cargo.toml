@@ -4,13 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "vbrowser"
+name = "inkr"
 path = "src/main.rs"
 
 [dependencies]
-vbrowser-core.workspace = true
-vbrowser-engine.workspace = true
-vbrowser-ui.workspace = true
+inkr-core.workspace = true
+inkr-engine.workspace = true
+inkr-ui.workspace = true
 gpui.workspace = true
 gpui-component.workspace = true
 raw-window-handle.workspace = true

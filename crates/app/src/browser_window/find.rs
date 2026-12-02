@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{App, Context, Entity, Window};
-use vbrowser_engine::PageView as _;
-use vbrowser_ui::find_bar::{FindBar, FindBarEvent};
+use inkr_engine::PageView as _;
+use inkr_ui::find_bar::{FindBar, FindBarEvent};
 
 use super::BrowserWindow;
 

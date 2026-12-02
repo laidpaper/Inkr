@@ -1,6 +1,6 @@
 # Shared helpers for smoke scripts. Message-only: everything is posted to this app's own windows;
 # nothing moves the cursor, injects input or changes the user's keyboard state.
-$OutDir = Join-Path $env:TEMP "vbrowser-smoke"
+$OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type @"
 using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices;
@@ -40,16 +40,16 @@ function Check($label, $ok) { if ($ok) { "  PASS  $label" } else { "  FAIL  $lab
 
 # Starts the debug build with the test hook, parked off-screen without activating it.
 function Start-App($name) {
-  $exe = Join-Path $Repo "target\debug\vbrowser.exe"
+  $exe = Join-Path $Repo "target\debug\inkr.exe"
   # Unique per run, so an instance left over from an earlier run is not driven by this one.
   $script:log = Join-Path $OutDir "$name-$PID.log"
   $script:commands = Join-Path $OutDir "$name-$PID.commands"
   Set-Content -Path $script:commands -Value $null -Encoding ascii
-  $env:VBROWSER_THEME = "light"
-  $env:VBROWSER_TEST_COMMANDS = $script:commands
-  $env:RUST_LOG = "info,vbrowser=debug,vbrowser_engine=debug"
+  $env:INKR_THEME = "light"
+  $env:INKR_TEST_COMMANDS = $script:commands
+  $env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
   $script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log
-  $env:VBROWSER_TEST_COMMANDS = $null
+  $env:INKR_TEST_COMMANDS = $null
   # Park the window the moment it exists, so it is on screen (and in the user's way) only briefly.
   $end = (Get-Date).AddSeconds(30)
   do { Start-Sleep -Milliseconds 100; $script:app.Refresh(); $script:h = $script:app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
@@ -63,7 +63,7 @@ function Start-App($name) {
 function Stop-App() {
   $text = ReadLog
   # GPUI itself logs errors while windows are torn down; only the app's own count.
-  Check "no panic or app error in the log" (-not ($text -match "panicked|ERROR vbrowser"))
+  Check "no panic or app error in the log" (-not ($text -match "panicked|ERROR inkr"))
   [W]::PostMessage($script:h, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
   $script:app.WaitForExit(15000) | Out-Null
   Check "the app exits when its window closes" $script:app.HasExited

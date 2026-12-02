@@ -2,7 +2,7 @@
 //! dialog; the app draws the bar. On a runtime without it the page simply has no `Finder`.
 
 use futures::channel::mpsc::UnboundedSender;
-use vbrowser_core::{EngineEvent, TabEvent, TabId};
+use inkr_core::{EngineEvent, TabEvent, TabId};
 use webview2_com::{
     FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler,
     FindStartCompletedHandler, Microsoft::Web::WebView2::Win32::*,

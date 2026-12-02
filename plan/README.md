@@ -1,4 +1,6 @@
-# V-Browser — Implementation Plan
+# Inkr — Implementation Plan
+
+_(Called V-Browser until 2026-12-02; see `decisions/ADR-006-product-name.md`.)_
 
 A fast, lightweight desktop browser for Windows.
 **UI:** GPUI (Zed's GPU UI framework) · **Engine:** Microsoft WebView2 (via `webview2-com`) · **Language:** Rust
@@ -26,7 +28,7 @@ A fast, lightweight desktop browser for Windows.
 | [02-tech-stack.md](02-tech-stack.md) | Dependencies, versions, build profiles |
 | [03-conventions.md](03-conventions.md) | Code style, errors, logging, unsafe/COM rules, testing, git |
 | [backlog.md](backlog.md) | Feature ideas *after* the core phases |
-| [decisions/](decisions/) | Architecture Decision Records (ADRs) |
+| [decisions/](decisions/) | Architecture Decision Records (ADRs); the product name is ADR-006 |
 | [notes/](notes/) | Findings from spikes and implementation (created as needed) |
 | [design/](design/) | Visual design: `design-spec.md` (source of truth) and `mockup.html` |
 | [reviews/](reviews/) | Code reviews per phase — **open findings must be fixed before the next phase** |

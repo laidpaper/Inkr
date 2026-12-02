@@ -166,10 +166,10 @@ impl PaletteExt for App {
     }
 }
 
-/// Developer override: `VBROWSER_THEME=dark|light` ignores the Windows setting (for screenshots
+/// Developer override: `INKR_THEME=dark|light` ignores the Windows setting (for screenshots
 /// and checking both themes without changing the system theme).
 fn forced_appearance() -> Option<WindowAppearance> {
-    match std::env::var("VBROWSER_THEME")
+    match std::env::var("INKR_THEME")
         .ok()?
         .to_ascii_lowercase()
         .as_str()

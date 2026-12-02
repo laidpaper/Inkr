@@ -6,9 +6,9 @@ use gpui::{
     point, px, App, AppContext as _, Bounds, Context, Entity, Pixels, Point, Window, WindowBounds,
     WindowKind, WindowOptions,
 };
-use vbrowser_core::{TabId, TabLifecycle};
-use vbrowser_engine::PageView as _;
-use vbrowser_ui::{
+use inkr_core::{TabId, TabLifecycle};
+use inkr_engine::PageView as _;
+use inkr_ui::{
     context_menu::{Choose, ContextMenu, MenuItem},
     tab_layout,
     tab_strip::{tabs_available, TabItem, TabStrip, TabStripCallbacks},

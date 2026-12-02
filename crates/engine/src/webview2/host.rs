@@ -5,8 +5,8 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
+use inkr_core::{TabEvent, TabId};
 use raw_window_handle::RawWindowHandle;
-use vbrowser_core::{TabEvent, TabId};
 use webview2_com::{
     CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler,
     Microsoft::Web::WebView2::Win32::*,

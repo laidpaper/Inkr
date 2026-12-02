@@ -1,4 +1,4 @@
-# V-Browser Design Spec — "Paper & Ink"
+# Inkr Design Spec — "Paper & Ink"
 
 Visual reference: [`mockup.html`](mockup.html) (open in a browser). When the mockup and this file
 disagree, **this file wins** — update the mockup.

@@ -20,9 +20,9 @@ $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "smoke-lib.ps1")
 . (Join-Path $PSScriptRoot "measure-mem.ps1")
 
-$exe = Join-Path $Repo "target\release\vbrowser.exe"
+$exe = Join-Path $Repo "target\release\inkr.exe"
 if (-not (Test-Path $exe)) { throw "Build first: cargo build --release --features test-hook" }
-$logDir = Join-Path $env:LOCALAPPDATA "VBrowser\logs"
+$logDir = Join-Path $env:LOCALAPPDATA "Inkr\logs"
 function FreeMB() { return [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
 
 $port = 8933
@@ -35,11 +35,11 @@ $base = "http://localhost:$port"
 Start-Sleep -Seconds 2
 
 # Release builds log to a file; remember where it ends so only this run's lines are read.
-$logFile = Get-ChildItem $logDir -Filter "vbrowser.log*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$logFile = Get-ChildItem $logDir -Filter "inkr.log*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $offset = if ($logFile) { $logFile.Length } else { 0 }
 $logName = if ($logFile) { $logFile.Name } else { "" }
 function RunLog() {
-  $file = Get-ChildItem $logDir -Filter "vbrowser.log*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $file = Get-ChildItem $logDir -Filter "inkr.log*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $fs = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite')
   # A log file of a new day starts from the beginning.
   $from = if ($file.Name -eq $logName) { $offset } else { 0 }
@@ -50,11 +50,11 @@ function Timing($name) { $m = [regex]::Matches((RunLog), "perf $name ms=([\d.]+)
 
 $commands = Join-Path $OutDir "perf.commands"
 Set-Content -Path $commands -Value $null -Encoding ascii
-$env:VBROWSER_TEST_COMMANDS = $commands
-$env:VBROWSER_THEME = "light"
-$env:RUST_LOG = "info,vbrowser_engine=info"
+$env:INKR_TEST_COMMANDS = $commands
+$env:INKR_THEME = "light"
+$env:RUST_LOG = "info,inkr_engine=info"
 $script:app = Start-Process $exe -PassThru
-$env:VBROWSER_TEST_COMMANDS = $null
+$env:INKR_TEST_COMMANDS = $null
 $script:commands = $commands
 
 try {

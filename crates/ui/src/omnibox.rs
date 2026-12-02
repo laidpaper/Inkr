@@ -6,7 +6,7 @@ use gpui::{
     Focusable, HighlightStyle, IntoElement, Render, SharedString, StyledText, Subscription, Window,
 };
 use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
-use vbrowser_core::url_input::display_parts;
+use inkr_core::url_input::display_parts;
 
 use crate::{
     icons::Icon,

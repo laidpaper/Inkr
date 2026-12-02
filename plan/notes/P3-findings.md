@@ -43,7 +43,7 @@ move the window onto a real screen), non-US keyboard layouts.
 
 ## Testing shortcuts without real input
 Posted messages cannot hold Ctrl/Alt/Shift, and scripts must not inject real input. Debug builds
-therefore read keystrokes from the file named by `VBROWSER_TEST_COMMANDS`
+therefore read keystrokes from the file named by `INKR_TEST_COMMANDS`
 (`crates/app/src/test_hook.rs`) and run them like page shortcuts. It covers what a command *does*,
 not whether the real key combination arrives. Release builds do not contain it.
 
@@ -89,7 +89,7 @@ not whether the real key combination arrives. Release builds do not contain it.
 off-screen window, page included, into a PNG. It reads only.
 
 ## 3.6 Fullscreen
-- Rules are in `vbrowser_core::Fullscreen` (two reasons: F11 and a page element); the window leaves
+- Rules are in `inkr_core::Fullscreen` (two reasons: F11 and a page element); the window leaves
   fullscreen only when neither holds. A page's fullscreen ends when another tab becomes active;
   Ctrl+L and new tab leave fullscreen because they need the address bar.
 - Escape in a focused page never reaches GPUI, so while fullscreen the active page is told to report

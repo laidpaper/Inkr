@@ -7,9 +7,9 @@ edition = "2021"
 version = "0.1.0"
 
 [workspace.dependencies]
-vbrowser-core = { path = "crates/core" }
-vbrowser-engine = { path = "crates/engine" }
-vbrowser-ui = { path = "crates/ui" }
+inkr-core = { path = "crates/core" }
+inkr-engine = { path = "crates/engine" }
+inkr-ui = { path = "crates/ui" }
 
 # Pinned in P0 (see plan/notes/versions.md).
 gpui = "=0.2.2"

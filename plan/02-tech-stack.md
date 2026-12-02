@@ -21,7 +21,7 @@
 | `futures` or `async-channel` | latest | app, engine | Engine → UI event channel. |
 | `url` | 2.x | core | URL parsing in omnibox resolution. |
 | `anyhow` / `thiserror` | latest | app / libs | Errors. |
-| `tracing`, `tracing-subscriber`, `tracing-appender` | latest | all | Logging + timing spans; file log in `%LOCALAPPDATA%\VBrowser\logs`. |
+| `tracing`, `tracing-subscriber`, `tracing-appender` | latest | all | Logging + timing spans; file log in `%LOCALAPPDATA%\Inkr\logs`. |
 | `dirs` | latest | app | `%LOCALAPPDATA%` paths. |
 | `serde`, `serde_json` | latest | core, storage | Session/settings serialization. |
 | `rusqlite` (feature `bundled`) | latest | storage (P5) | History/bookmarks DB. |

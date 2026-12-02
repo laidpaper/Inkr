@@ -37,7 +37,7 @@
 
 ## Deviations from the plan
 - gpui-component pinned to 0.5.1, not latest (see `versions.md`).
-- Crate package names are `vbrowser-core` / `vbrowser-engine` (workspace path deps).
+- Crate package names are `inkr-core` / `inkr-engine` (workspace path deps).
 - `EngineEvent` is untagged in P0 (single page); tag with `TabId` in P2.
 - `EngineHost` is `Clone` (shared `Rc<RefCell<Shared>>`) so the canvas prepaint closure can own a
   handle.
@@ -53,7 +53,7 @@
   unaccounted for (fine for a spike).
 
 ## Release build
-`cargo build --release` (fat LTO, strip, panic=abort): **6,318,080 bytes (~6.0 MiB)** `target/release/vbrowser.exe`, 7m29s cold build.
+`cargo build --release` (fat LTO, strip, panic=abort): **6,318,080 bytes (~6.0 MiB)** `target/release/inkr.exe`, 7m29s cold build.
 
 ## Review fixes (P0R1, R3–R7)
 - Startup failures now reach the UI (`EngineEvent::Failed`). Seen for real once: relaunching right

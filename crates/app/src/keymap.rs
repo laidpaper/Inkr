@@ -3,7 +3,7 @@
 //! so the two cannot drift apart.
 
 use gpui::{Action, App, DummyKeyboardMapper, KeyBinding};
-use vbrowser_core::{ShortcutKey, SHORTCUT_BINDINGS};
+use inkr_core::{ShortcutKey, SHORTCUT_BINDINGS};
 
 use crate::actions as a;
 

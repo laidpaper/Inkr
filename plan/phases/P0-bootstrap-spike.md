@@ -14,7 +14,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 ### 0.1 Repo & workspace
 - [x] `git init`, add `.gitignore` (`/target`, `*.log`, `.vs/`).
 - [x] Create workspace `Cargo.toml` per `02-tech-stack.md` (profiles included).
-- [x] Create crates: `crates/core` (lib), `crates/engine` (lib), `crates/app` (bin named `vbrowser`).
+- [x] Create crates: `crates/core` (lib), `crates/engine` (lib), `crates/app` (bin named `inkr`).
 - [x] `app/src/main.rs`: `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`.
 - [x] `tracing-subscriber` initialized in `main` (console in debug).
 
@@ -31,7 +31,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 - [x] `gpui::Application::new().run(|cx| { cx.open_window(WindowOptions { … }, |window, cx| cx.new(|cx| BrowserWindow::new(window, cx))) })`.
 - [x] Call gpui-component's init (`gpui_component::init(cx)` or equivalent) if required.
 - [x] `BrowserWindow` renders a 40px top bar (placeholder) and a content area below.
-- [x] Window title "V-Browser", default size 1280×800, min size 480×320.
+- [x] Window title "Inkr", default size 1280×800, min size 480×320.
 
 ### 0.4 Get the HWND
 - [x] In `BrowserWindow::new`, obtain `raw_window_handle::HasWindowHandle` from `window`
@@ -51,7 +51,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 - [x] `engine::webview2::host::EngineHost::new(user_data_dir, hwnd, sender)`:
       `CreateCoreWebView2EnvironmentWithOptions(None, user_data_dir, options, handler)` using
       the **callback** form (`CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|hr, env| …))`).
-      User data dir: `%LOCALAPPDATA%\VBrowser\Profiles\Default\WebView2`.
+      User data dir: `%LOCALAPPDATA%\Inkr\Profiles\Default\WebView2`.
 - [x] On environment ready: `env.CreateCoreWebView2Controller(hwnd, controller_handler)`.
 - [x] On controller ready: `put_Bounds`, `put_IsVisible(true)`, get `CoreWebView2`,
       `Navigate("https://example.com")`.
@@ -84,7 +84,7 @@ init, message loop, DPI). If something here fails, we change the plan now, not i
 - [x] `cargo run -p app` opens a window showing example.com below a GPUI top bar.
 - [x] Top bar displays "Example Domain" (title from WebView2 event).
 - [x] Resizing / maximizing keeps the page exactly aligned (no gaps, no overflow onto top bar).
-- [x] `cargo build --release` produces `vbrowser.exe`; note its size in findings.
+- [x] `cargo build --release` produces `inkr.exe`; note its size in findings.
 - [x] Popup-over-webview result recorded.
 
 ## Pitfalls

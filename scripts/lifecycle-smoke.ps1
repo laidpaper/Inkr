@@ -5,7 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\lifecycle-smoke.ps1
 #
-# Needs a debug build and no other V-Browser running (it counts the engine's renderer processes).
+# Needs a debug build and no other Inkr running (it counts the engine's renderer processes).
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "smoke-lib.ps1")
 
@@ -18,7 +18,7 @@ $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList @
 $base = "http://localhost:$port"
 function Renderers() {
   return @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
-    Where-Object { $_.CommandLine -match 'VBrowser' -and $_.CommandLine -match '--type=renderer' }).Count
+    Where-Object { $_.CommandLine -match 'Inkr' -and $_.CommandLine -match '--type=renderer' }).Count
 }
 function Count($pattern) { return LogCount $pattern }
 function WaitCount($pattern, $n, $seconds) {
@@ -30,9 +30,9 @@ function WaitCount($pattern, $n, $seconds) {
 
 try {
   # Suspend after 4 s hidden, discard after 14 s; look every second.
-  $env:VBROWSER_LIFECYCLE = "tick=1,suspend=4,discard=14"
+  $env:INKR_LIFECYCLE = "tick=1,suspend=4,discard=14"
   Start-App "lifecycle"
-  $env:VBROWSER_LIFECYCLE = $null
+  $env:INKR_LIFECYCLE = $null
   $pagesAtStart = Count "page ready"
 
   "--- tabs behind the front one are suspended, then discarded"
@@ -89,7 +89,7 @@ try {
 
   Stop-App
 } finally {
-  $env:VBROWSER_LIFECYCLE = $null
+  $env:INKR_LIFECYCLE = $null
   if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
   try { Invoke-WebRequest "$base/quit" -UseBasicParsing -TimeoutSec 3 | Out-Null } catch {}
   Start-Sleep -Milliseconds 300

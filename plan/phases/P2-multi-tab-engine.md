@@ -46,7 +46,7 @@ closing tabs works; every engine event is routed to the right tab.
 
 ### 2.4 Tab UI details
 - [x] Favicons rendered in tab strip (GPUI `img` from PNG bytes; cache per tab).
-- [x] Window title = active tab title + " — V-Browser".
+- [x] Window title = active tab title + " — Inkr".
 - [x] Crashed tab: content area shows a GPUI message "This page crashed" + Reload button
       (hide the WebView for that tab while showing it).
 

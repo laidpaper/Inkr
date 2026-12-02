@@ -2,7 +2,7 @@
 //! window" (which would only ever give a tab) becomes "Open link in new tab".
 
 use futures::channel::mpsc::UnboundedSender;
-use vbrowser_core::{EngineEvent, TabEvent, TabId};
+use inkr_core::{EngineEvent, TabEvent, TabId};
 use webview2_com::{
     ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler,
     Microsoft::Web::WebView2::Win32::*,
@@ -17,7 +17,7 @@ const NEW_WINDOW_ITEM: &str = "openLinkInNewWindow";
 
 /// Debug builds run by the smoke scripts (see `crates/app/src/test_hook.rs`).
 fn driven_by_a_script() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("VBROWSER_TEST_COMMANDS").is_some()
+    cfg!(debug_assertions) && std::env::var_os("INKR_TEST_COMMANDS").is_some()
 }
 
 /// Registers the handler; the returned token is for `remove_ContextMenuRequested`.

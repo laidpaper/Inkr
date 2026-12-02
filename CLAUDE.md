@@ -1,4 +1,4 @@
-# V-Browser
+# Inkr
 
 Fast, lightweight Windows browser. **UI:** GPUI + gpui-component. **Engine:** WebView2 via
 `webview2-com`. **Language:** Rust (Cargo workspace in `crates/`).
@@ -29,7 +29,7 @@ Fast, lightweight Windows browser. **UI:** GPUI + gpui-component. **Engine:** We
 ## Commands
 ```bash
 cargo run -p app                 # run (debug; deps optimized via profile)
-cargo build --release            # release build → target/release/vbrowser.exe
+cargo build --release            # release build → target/release/inkr.exe
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all

@@ -3,7 +3,7 @@
 ## High-level picture
 
 ```
-┌──────────────────────────── vbrowser.exe (one process) ────────────────────────────┐
+┌──────────────────────────── inkr.exe (one process) ────────────────────────────┐
 │                                                                                     │
 │  GPUI main thread (Win32 message loop, STA COM)                                     │
 │                                                                                     │
@@ -28,7 +28,7 @@
 ## Cargo workspace layout
 
 ```
-v-browser/
+inkr/
 ├─ Cargo.toml                 # [workspace], shared deps, profiles
 ├─ crates/
 │  ├─ core/                   # Pure Rust domain model. NO gpui, NO windows deps.
@@ -37,7 +37,7 @@ v-browser/
 │  │  └─ src/ lib.rs (traits; re-exports core::EngineEvent), webview2/{mod.rs, host.rs, page.rs, handlers.rs, util.rs}
 │  ├─ storage/                # SQLite: history, bookmarks, sessions, settings (from P5)
 │  ├─ ui/                     # Reusable GPUI components: tab strip, toolbar, omnibox, theme
-│  └─ app/                    # Binary `vbrowser`: wires everything, BrowserWindow, actions, keymap
+│  └─ app/                    # Binary `inkr`: wires everything, BrowserWindow, actions, keymap
 ├─ assets/                    # icons, fonts (if any)
 ├─ scripts/                   # measure-mem.ps1, etc.
 └─ plan/                      # this plan

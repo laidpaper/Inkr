@@ -6,20 +6,20 @@ use gpui::{
     KeyDownEvent, MouseButton, NavigationDirection, Render, ScrollHandle, SharedString,
     Subscription, Window,
 };
-use raw_window_handle::HasWindowHandle;
-use vbrowser_core::{
+use inkr_core::{
     url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
     zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, LifecyclePolicy,
     RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, DEFAULT_ZOOM, NEW_TAB_URL,
 };
-use vbrowser_engine::{EngineHost, PageHandle, PageView as _};
-use vbrowser_ui::{
+use inkr_engine::{EngineHost, PageHandle, PageView as _};
+use inkr_ui::{
     find_bar::FindBar,
     omnibox::{Omnibox, OmniboxEvent},
     tab_strip::Callback,
     theme::{self, type_scale, PaletteExt as _},
     toolbar::Toolbar,
 };
+use raw_window_handle::HasWindowHandle;
 
 use crate::{actions::*, app_windows, keymap};
 
@@ -417,7 +417,7 @@ impl BrowserWindow {
             omnibox.set_url(&url, cx);
             omnibox.set_zoom((zoom != 100).then_some(zoom), cx);
         });
-        window.set_window_title(&format!("{title} — V-Browser"));
+        window.set_window_title(&format!("{title} — Inkr"));
         cx.notify();
     }
 
@@ -556,9 +556,10 @@ fn create_engine(
         .as_raw();
     tracing::info!(?handle, "got raw window handle");
 
-    let user_data_dir = dirs::data_local_dir()
-        .context("no %LOCALAPPDATA%")?
-        .join("VBrowser")
+    let data_root = dirs::data_local_dir().context("no %LOCALAPPDATA%")?;
+    move_old_profile(&data_root);
+    let user_data_dir = data_root
+        .join("Inkr")
         .join("Profiles")
         .join("Default")
         .join("WebView2");
@@ -767,7 +768,7 @@ impl Render for BrowserWindow {
 /// A full-content-area message page in the editorial style: a serif title, an explanation, and an
 /// optional primary button. Used for engine errors and for a crashed page.
 fn message_page(
-    p: &vbrowser_ui::theme::Palette,
+    p: &inkr_ui::theme::Palette,
     title: &'static str,
     body: SharedString,
     button: Option<(&'static str, Callback)>,
@@ -818,7 +819,7 @@ fn message_page(
 }
 
 /// Extra Chromium command-line switches for the engine. None are shipped (plan/notes/perf.md); a
-/// scripted run can try some with `VBROWSER_BROWSER_ARGS`.
+/// scripted run can try some with `INKR_BROWSER_ARGS`.
 fn browser_arguments() -> String {
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if let Some(args) = crate::test_hook::browser_arguments() {
@@ -826,9 +827,63 @@ fn browser_arguments() -> String {
     }
     String::new()
 }
+/// The app used to be called V-Browser and kept its data in `VBrowser`. The first run under the new
+/// name moves that folder (profile and logs) instead of leaving it behind.
+fn move_old_profile(data_root: &std::path::Path) {
+    let (old, new) = (data_root.join("VBrowser"), data_root.join("Inkr"));
+    if old.is_dir() && !new.exists() {
+        match std::fs::rename(&old, &new) {
+            Ok(()) => {
+                tracing::info!(from = %old.display(), to = %new.display(), "moved the old profile")
+            }
+            Err(e) => tracing::warn!(error = %e, "could not move the old profile folder"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh directory under the system temp folder, removed at the end of the test.
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("inkr-test-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_old_profile_folder_moves_once_and_never_over_a_new_one() {
+        let root = TempDir::new("profile");
+        let (old, new) = (root.0.join("VBrowser"), root.0.join("Inkr"));
+        std::fs::create_dir_all(old.join("Profiles")).expect("old");
+        std::fs::write(old.join("Profiles").join("marker"), b"1").expect("marker");
+
+        move_old_profile(&root.0);
+        assert!(!old.exists() && new.join("Profiles").join("marker").is_file());
+
+        // An old folder that turns up later is left alone: the new one is the real one.
+        std::fs::create_dir_all(&old).expect("old again");
+        move_old_profile(&root.0);
+        assert!(old.is_dir() && new.is_dir());
+
+        // Nothing to move: no error.
+        let empty = TempDir::new("empty");
+        move_old_profile(&empty.0);
+        assert!(!empty.0.join("Inkr").exists());
+    }
 
     #[test]
     fn new_window_urls_are_limited_to_web_pages() {

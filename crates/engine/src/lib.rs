@@ -4,10 +4,10 @@ mod error;
 pub mod webview2;
 
 pub use error::EngineError;
-pub use vbrowser_core::{EngineEvent, TabEvent};
+pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{host::EngineHost, page::PageHandle};
 
-use vbrowser_core::RectI32;
+use inkr_core::RectI32;
 
 /// One live page (one per tab). Implemented by [`PageHandle`], which queues commands issued before
 /// the page exists and replays them in order once it does.

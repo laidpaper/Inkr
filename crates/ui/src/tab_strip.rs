@@ -7,7 +7,7 @@ use gpui::{
     DragMoveEvent, Empty, FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels, Point,
     RenderOnce, ScrollHandle, SharedString, Transformation, Window, WindowControlArea,
 };
-use vbrowser_core::TabId;
+use inkr_core::TabId;
 
 use crate::{
     icons::Icon,

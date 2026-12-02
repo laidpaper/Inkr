@@ -5,7 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\p3-smoke.ps1
 #
-# Needs a debug build and no other V-Browser running.
+# Needs a debug build and no other Inkr running.
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "smoke-lib.ps1")
 

@@ -24,7 +24,7 @@ that makes the browser "lightweight" — engine memory is controlled by tab life
 ## Tasks
 
 ### 4.1 Measurement first
-- [x] `scripts/measure-mem.ps1`: sums Working Set / Private Bytes for `vbrowser.exe` and its
+- [x] `scripts/measure-mem.ps1`: sums Working Set / Private Bytes for `inkr.exe` and its
       `msedgewebview2.exe` children (match by parent PID tree or by user data folder in the
       command line). Prints a table.
 - [x] `tracing` spans: `startup` (main → first frame), `env_ready`, `first_navigation_complete`,

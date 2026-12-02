@@ -11,12 +11,12 @@ mod test_hook;
 use gpui::{App, Application};
 
 /// Debug builds log to the console; release builds (no console) log to a daily rolling file in
-/// `%LOCALAPPDATA%\VBrowser\logs`. The returned guard must live for the whole of `main`.
+/// `%LOCALAPPDATA%\Inkr\logs`. The returned guard must live for the whole of `main`.
 fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
-    // The binary crate is named `vbrowser`, so that is the log target prefix for app code.
+    // The binary crate is named `inkr`, so that is the log target prefix for app code.
     let filter = || {
         tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| "info,vbrowser_engine=debug,vbrowser=debug".into())
+            .unwrap_or_else(|_| "info,inkr_engine=debug,inkr=debug".into())
     };
 
     if cfg!(debug_assertions) {
@@ -24,10 +24,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         return None;
     }
 
-    let dir = dirs::data_local_dir()?.join("VBrowser").join("logs");
+    let dir = dirs::data_local_dir()?.join("Inkr").join("logs");
     std::fs::create_dir_all(&dir).ok()?;
     let (writer, guard) =
-        tracing_appender::non_blocking(tracing_appender::rolling::daily(dir, "vbrowser.log"));
+        tracing_appender::non_blocking(tracing_appender::rolling::daily(dir, "inkr.log"));
     tracing_subscriber::fmt()
         .with_env_filter(filter())
         .with_writer(writer)
@@ -46,16 +46,16 @@ fn main() {
 
     perf::mark_start();
     let _log_guard = init_logging();
-    tracing::info!("V-Browser starting");
+    tracing::info!("Inkr starting");
 
     Application::new()
-        .with_assets(vbrowser_ui::icons::Assets)
+        .with_assets(inkr_ui::icons::Assets)
         .run(|cx: &mut App| {
             perf::stage("platform_ready");
             gpui_component::init(cx);
-            vbrowser_ui::fonts::load(cx);
-            vbrowser_ui::theme::init(cx);
-            vbrowser_ui::find_bar::init(cx);
+            inkr_ui::fonts::load(cx);
+            inkr_ui::theme::init(cx);
+            inkr_ui::find_bar::init(cx);
             keymap::bind(cx);
             perf::stage("components_ready");
             app_windows::quit_when_last_closes(cx);
@@ -74,9 +74,9 @@ fn main() {
 
 /// How the app treats background tabs. Settings will own this (P8); until then the defaults of
 /// `LifecyclePolicy`, which scripted runs may shorten so they need not wait 15 minutes.
-fn lifecycle_policy() -> vbrowser_core::LifecyclePolicy {
+fn lifecycle_policy() -> inkr_core::LifecyclePolicy {
     #[allow(unused_mut)]
-    let mut policy = vbrowser_core::LifecyclePolicy::default();
+    let mut policy = inkr_core::LifecyclePolicy::default();
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     test_hook::override_policy(&mut policy);
     policy

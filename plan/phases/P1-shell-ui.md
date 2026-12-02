@@ -57,7 +57,7 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
       Reload F5 / Ctrl+R, HardReload Ctrl+F5 / Ctrl+Shift+R, Back Alt+Left, Forward Alt+Right,
       ZoomIn Ctrl+= / Ctrl++, ZoomOut Ctrl+-, ZoomReset Ctrl+0, Find Ctrl+F, DevTools F12,
       Fullscreen F11, NewWindow Ctrl+N (P3+).
-- [x] `app/src/actions.rs` with `gpui::actions!(vbrowser, [...])` matching the table.
+- [x] `app/src/actions.rs` with `gpui::actions!(inkr, [...])` matching the table.
 - [x] `app/src/keymap.rs` builds `KeyBinding`s from the table (`cx.bind_keys`).
 - [x] `BrowserWindow` handles actions with `.on_action(cx.listener(...))`.
 
@@ -92,7 +92,7 @@ keymap — driving a **single** WebView2 page. (Multi-tab engine wiring is P2.)
 - [x] Type `gpui framework` → DuckDuckGo search results.
 - [x] Back/Forward buttons enable/disable correctly and work.
 - [x] Ctrl+L focuses omnibox **when GPUI has focus** _(user confirmed with a real keyboard, 2026-11-27)_ (page-focused shortcuts are P3).
-- [ ] Light/dark follows Windows setting. _(Both themes verified via `VBROWSER_THEME`; live switch of the Windows setting not yet tried.)_
+- [ ] Light/dark follows Windows setting. _(Both themes verified via `INKR_THEME`; live switch of the Windows setting not yet tried.)_
 - [x] `cargo test -p core` passes.
 
 ## Pitfalls

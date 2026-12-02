@@ -24,7 +24,7 @@
   `NEW_TAB_URL` regardless of the reported title.
 - "Segoe UI Variable" is not a family name GPUI can resolve (it logs and falls back); `SANS` is
   `"Segoe UI"` until Inter is bundled.
-- `VBROWSER_THEME=dark|light` (dev override in `theme.rs`) checks both themes without touching the
+- `INKR_THEME=dark|light` (dev override in `theme.rs`) checks both themes without touching the
   Windows setting.
 - Icons: all but `info` and `circle-x` were taken from the SVGs already inline in
   `plan/design/mockup.html`; those two are the standard Lucide definitions. No download needed.

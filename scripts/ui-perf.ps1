@@ -7,22 +7,22 @@
 param([int]$Tabs = 50)
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "smoke-lib.ps1")
-$exe = Join-Path $Repo "target\release\vbrowser.exe"
-$logDir = Join-Path $env:LOCALAPPDATA "VBrowser\logs"
-$logFile = Get-ChildItem $logDir -Filter "vbrowser.log*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$exe = Join-Path $Repo "target\release\inkr.exe"
+$logDir = Join-Path $env:LOCALAPPDATA "Inkr\logs"
+$logFile = Get-ChildItem $logDir -Filter "inkr.log*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $offset = if ($logFile) { $logFile.Length } else { 0 }
 $logName = if ($logFile) { $logFile.Name } else { "" }
 function RunLog() {
-  $file = Get-ChildItem $logDir -Filter "vbrowser.log*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $file = Get-ChildItem $logDir -Filter "inkr.log*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $from = if ($file.Name -eq $logName) { $offset } else { 0 }
   $fs = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite')
   try { $null = $fs.Seek($from, 'Begin'); return (New-Object System.IO.StreamReader $fs).ReadToEnd() } finally { $fs.Dispose() }
 }
 $script:commands = Join-Path $OutDir "uiperf.commands"
 Set-Content -Path $script:commands -Value $null -Encoding ascii
-$env:VBROWSER_TEST_COMMANDS = $script:commands; $env:VBROWSER_THEME = "light"; $env:RUST_LOG = "info"
+$env:INKR_TEST_COMMANDS = $script:commands; $env:INKR_THEME = "light"; $env:RUST_LOG = "info"
 $app = Start-Process $exe -PassThru
-$env:VBROWSER_TEST_COMMANDS = $null
+$env:INKR_TEST_COMMANDS = $null
 try {
   $end = (Get-Date).AddSeconds(30)
   do { Start-Sleep -Milliseconds 50; $app.Refresh(); $script:h = $app.MainWindowHandle } while ($script:h -eq [IntPtr]::Zero -and (Get-Date) -lt $end)

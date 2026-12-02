@@ -6,9 +6,9 @@
 #
 # Only shortcuts without modifiers can be tested this way (F6 here): Ctrl/Alt/Shift are read from
 # the real keyboard state, so Ctrl+T and friends need a person. Needs a debug build, network
-# access, and no other V-Browser running.
+# access, and no other Inkr running.
 $Repo = Split-Path -Parent $PSScriptRoot
-$OutDir = Join-Path $env:TEMP "vbrowser-smoke"
+$OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type @"
 using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices;
@@ -30,10 +30,10 @@ public class K {
 }
 "@
 [K]::SetProcessDPIAware() | Out-Null
-$exe = Join-Path $Repo "target\debug\vbrowser.exe"
+$exe = Join-Path $Repo "target\debug\inkr.exe"
 $log = Join-Path $OutDir "shortcut.log"
-$env:VBROWSER_THEME = "light"
-$env:RUST_LOG = "info,vbrowser=debug,vbrowser_engine=debug"
+$env:INKR_THEME = "light"
+$env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput $log
 Start-Sleep -Seconds 8
 $p.Refresh(); $h = $p.MainWindowHandle

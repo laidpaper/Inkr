@@ -10,7 +10,7 @@
 # Cannot prove (needs a real keyboard/mouse): Ctrl+T/Ctrl+Shift+T, a *real* click on a
 # target=_blank link, the cursor/focus feel.
 $Repo = Split-Path -Parent $PSScriptRoot
-$OutDir = Join-Path $env:TEMP "vbrowser-smoke"
+$OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -26,10 +26,10 @@ public class T {
 }
 "@
 [T]::SetProcessDPIAware() | Out-Null
-$exe = Join-Path $Repo "target\debug\vbrowser.exe"
+$exe = Join-Path $Repo "target\debug\inkr.exe"
 $log = Join-Path $OutDir "tabs.log"
-$env:VBROWSER_THEME = "light"
-$env:RUST_LOG = "info,vbrowser=debug,vbrowser_engine=debug"
+$env:INKR_THEME = "light"
+$env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
 # The app logs to stdout.
 $p = Start-Process $exe -PassThru -RedirectStandardOutput $log
 Start-Sleep -Seconds 8
@@ -113,7 +113,7 @@ Check "the new tab (4) is right after the opener and shows rust-lang.org" (WaitT
 Capture "1b_four_tabs"
 
 "--- crash one renderer (this app's profile only)"
-$renderers = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match '--type=renderer' -and $_.CommandLine -match 'VBrowser' }
+$renderers = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match '--type=renderer' -and $_.CommandLine -match 'Inkr' }
 "  renderer processes of this app: $(@($renderers).Count)"
 # The newest one belongs to this run, whatever else is using the profile.
 $victim = $renderers | Sort-Object CreationDate -Descending | Select-Object -First 1
@@ -138,7 +138,7 @@ $titles = @()
 foreach ($k in 1..4) { Click (TabX $k) 26; Start-Sleep -Milliseconds 800; $titles += (Title) }
 "  window titles after reloading each tab:"
 $titles | ForEach-Object { "    $_" }
-Check "every tab shows a real page again (none left blank)" (@($titles | Where-Object { $_ -match "^New tab|^V-Browser|^\s*$" }).Count -eq 0)
+Check "every tab shows a real page again (none left blank)" (@($titles | Where-Object { $_ -match "^New tab|^Inkr|^\s*$" }).Count -eq 0)
 Capture "3_after_reload"
 $logText = ReadLog
 $ready = [regex]::Matches($logText, "page ready").Count
@@ -177,7 +177,7 @@ $p.WaitForExit(15000) | Out-Null
 Check "the app exited on its own after WM_CLOSE" $p.HasExited
 Start-Sleep -Seconds 6
 # Only processes started during this run count (another instance may share the profile).
-$left = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'VBrowser' -and $_.CreationDate -ge $p.StartTime })
+$left = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'Inkr' -and $_.CreationDate -ge $p.StartTime })
 Check "no WebView2 processes of this profile are left running" ($left.Count -eq 0)
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 "--- $fail failure(s); captures and log in $OutDir"

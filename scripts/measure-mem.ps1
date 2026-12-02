@@ -1,4 +1,4 @@
-# Memory of V-Browser: our process (vbrowser.exe) and the engine (the msedgewebview2.exe processes
+# Memory of Inkr: our process (inkr.exe) and the engine (the msedgewebview2.exe processes
 # using this app's profile folder), as a table. Read-only: it only looks at process counters.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\measure-mem.ps1
@@ -7,13 +7,13 @@
 # maps them, so the engine total is an upper bound); "private" is memory only that process uses.
 # Also usable from other scripts: `. scripts\measure-mem.ps1; Get-MemorySnapshot`.
 function Get-MemorySnapshot([int]$AppId = 0) {
-  $apps = @(Get-Process vbrowser -ErrorAction SilentlyContinue | Where-Object { $AppId -eq 0 -or $_.Id -eq $AppId })
+  $apps = @(Get-Process inkr -ErrorAction SilentlyContinue | Where-Object { $AppId -eq 0 -or $_.Id -eq $AppId })
   # The engine's processes are told apart from other WebView2 apps by the profile folder.
   $engine = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
-    Where-Object { $_.CommandLine -match 'VBrowser' })
+    Where-Object { $_.CommandLine -match 'Inkr' })
   $rows = @()
   foreach ($p in $apps) {
-    $rows += [pscustomobject]@{ Group = "app"; Id = $p.Id; Kind = "vbrowser"; WorkingSetMB = $p.WorkingSet64 / 1MB; PrivateMB = $p.PrivateMemorySize64 / 1MB }
+    $rows += [pscustomobject]@{ Group = "app"; Id = $p.Id; Kind = "inkr"; WorkingSetMB = $p.WorkingSet64 / 1MB; PrivateMB = $p.PrivateMemorySize64 / 1MB }
   }
   foreach ($e in $engine) {
     $p = Get-Process -Id $e.ProcessId -ErrorAction SilentlyContinue
@@ -41,6 +41,6 @@ function Show-MemorySnapshot($rows) {
 
 if ($MyInvocation.InvocationName -ne '.') {
   $rows = Get-MemorySnapshot
-  if (-not $rows) { "No V-Browser process found."; exit 1 }
+  if (-not $rows) { "No Inkr process found."; exit 1 }
   Show-MemorySnapshot $rows
 }

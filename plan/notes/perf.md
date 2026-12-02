@@ -1,6 +1,6 @@
 # Performance notes
 
-## Release binary size (`target/release/vbrowser.exe`, fat LTO, strip, panic=abort)
+## Release binary size (`target/release/inkr.exe`, fat LTO, strip, panic=abort)
 | When | Bytes | MiB | Notes |
 |---|---|---|---|
 | End of P0 | 6,318,080 | 6.0 | one window + one WebView2 page, placeholder bar |
@@ -75,7 +75,7 @@ pages), measured 60 s after the last tab opened.
 - `MemoryUsageTargetLevel = LOW` for every hidden page is on from the start. It was not measured on
   its own; the 10-tab row above includes it.
 - Policy values live in `core::LifecyclePolicy::default()` for now; settings come in P8. Scripted
-  runs shorten them with `VBROWSER_LIFECYCLE=tick=1,suspend=4,discard=14,max=10` (debug / test-hook
+  runs shorten them with `INKR_LIFECYCLE=tick=1,suspend=4,discard=14,max=10` (debug / test-hook
   builds only).
 
 ## Startup (P4.4)
@@ -105,7 +105,7 @@ first frame (budget 300 ms). Where it goes (stage lines in the log):
 - Release binary: 12.3 MB (12,336,128 B at 4.1), `opt-level = 3` kept; size is not a problem.
 
 ## Engine flags (P4.5)
-Ten live tabs, lifecycle off (`VBROWSER_LIFECYCLE=suspend=100000,discard=100000,max=1000`),
+Ten live tabs, lifecycle off (`INKR_LIFECYCLE=suspend=100000,discard=100000,max=1000`),
 40 s settle, release build, 15 engine processes each time:
 
 | Extra browser arguments | Engine working set | Renderers' working set |

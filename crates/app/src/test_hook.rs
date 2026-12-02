@@ -1,6 +1,6 @@
 //! A seam for the smoke scripts, **debug builds only**. Shortcuts with Ctrl/Alt/Shift cannot be
 //! tested by posting window messages (modifiers are read from the real keyboard), and the scripts
-//! must never inject real input. So when `VBROWSER_TEST_COMMANDS` names a file, each keystroke
+//! must never inject real input. So when `INKR_TEST_COMMANDS` names a file, each keystroke
 //! written to it (one per line, in the shortcut table's spelling, e.g. `ctrl-f`) runs exactly as
 //! if a focused page had forwarded it. A driven run also never resizes the window for fullscreen,
 //! which would cover the user's screen.
@@ -8,11 +8,11 @@
 use std::{path::PathBuf, time::Duration};
 
 use gpui::{App, Entity};
-use vbrowser_core::{LifecyclePolicy, ShortcutKey};
+use inkr_core::{LifecyclePolicy, ShortcutKey};
 
 use crate::{app_windows, browser_window::BrowserWindow};
 
-const ENV: &str = "VBROWSER_TEST_COMMANDS";
+const ENV: &str = "INKR_TEST_COMMANDS";
 
 /// Whether a script is driving this run.
 pub fn active() -> bool {
@@ -103,7 +103,7 @@ fn run(line: &str, cx: &mut App) {
     }
 }
 
-/// `VBROWSER_LIFECYCLE=tick=1,suspend=5,discard=20,max=4`: shorter rules for scripted runs.
+/// `INKR_LIFECYCLE=tick=1,suspend=5,discard=20,max=4`: shorter rules for scripted runs.
 pub fn override_policy(policy: &mut LifecyclePolicy) {
     let seconds = |name: &str| setting(name).map(Duration::from_secs);
     if let Some(d) = seconds("suspend") {
@@ -122,16 +122,16 @@ pub fn lifecycle_tick() -> Option<Duration> {
 }
 
 fn setting(name: &str) -> Option<u64> {
-    let text = std::env::var("VBROWSER_LIFECYCLE").ok()?;
+    let text = std::env::var("INKR_LIFECYCLE").ok()?;
     text.split(',')
         .filter_map(|part| part.split_once('='))
         .find(|(key, _)| key.trim() == name)
         .and_then(|(_, value)| value.trim().parse().ok())
 }
 
-/// `VBROWSER_BROWSER_ARGS`: switches to try on the engine, to measure what they do.
+/// `INKR_BROWSER_ARGS`: switches to try on the engine, to measure what they do.
 pub fn browser_arguments() -> Option<String> {
-    std::env::var("VBROWSER_BROWSER_ARGS")
+    std::env::var("INKR_BROWSER_ARGS")
         .ok()
         .filter(|a| !a.is_empty())
 }

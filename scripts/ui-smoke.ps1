@@ -4,15 +4,15 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\ui-smoke.ps1 [-Theme light|dark]
 #
-# Needs a debug build (`cargo build`) and no other V-Browser running. The circle positions
+# Needs a debug build (`cargo build`) and no other Inkr running. The circle positions
 # ($W-66 / $W-44 / $W-22 at y=22) mirror crates/ui/src/window_controls.rs; update them if that
-# layout changes. Captures go to %TEMP%\vbrowser-smoke.
+# layout changes. Captures go to %TEMP%\inkr-smoke.
 #
 # What it cannot prove (needs a real mouse): dragging the window, Windows 11 snap layouts, the
 # cursor shape at the edges, behavior at other display scales.
 param([string]$Theme = "light")
 $Repo = Split-Path -Parent $PSScriptRoot
-$OutDir = Join-Path $env:TEMP "vbrowser-smoke"
+$OutDir = Join-Path $env:TEMP "inkr-smoke"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -34,8 +34,8 @@ public class N {
 }
 "@
 [N]::SetProcessDPIAware() | Out-Null
-$env:VBROWSER_THEME = $Theme
-$exe = Join-Path $Repo "target\debug\vbrowser.exe"
+$env:INKR_THEME = $Theme
+$exe = Join-Path $Repo "target\debug\inkr.exe"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput (Join-Path $OutDir "run.log")
 Start-Sleep -Seconds 8
 $p.Refresh(); $h = $p.MainWindowHandle

@@ -5,7 +5,7 @@
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use futures::channel::mpsc::UnboundedSender;
-use vbrowser_core::{EngineEvent, KeyPress, ShortcutKey, TabEvent, TabId};
+use inkr_core::{EngineEvent, KeyPress, ShortcutKey, TabEvent, TabId};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler,
     DocumentTitleChangedEventHandler, FaviconChangedEventHandler, FocusChangedEventHandler,

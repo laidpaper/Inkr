@@ -20,8 +20,8 @@
   `scripts/measure-mem.ps1` (snapshot of the app and the engine's processes), `scripts/ui-perf.ps1`
   (frame cost), `scripts/lifecycle-smoke.ps1` (debug build). Raw rows: `notes/perf-runs.md`.
 - The `test-hook` cargo feature lets scripts drive a release build (keystrokes, `open <url>`,
-  `restore <url>`, `VBROWSER_LIFECYCLE`, `VBROWSER_BROWSER_ARGS`). It is not part of a shipped build.
-- Release builds write their log to `%LOCALAPPDATA%\VBrowser\logs`; the scripts read the new lines.
+  `restore <url>`, `INKR_LIFECYCLE`, `INKR_BROWSER_ARGS`). It is not part of a shipped build.
+- Release builds write their log to `%LOCALAPPDATA%\Inkr\logs`; the scripts read the new lines.
 - `ui-smoke.ps1` now sets the window inactive itself: when the user is idle Windows hands the
   launched window the foreground, and the grey-circles check failed.
 - "Working set" overstates shared memory and, for suspended pages, understates what they could free

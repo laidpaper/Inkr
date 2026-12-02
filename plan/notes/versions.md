@@ -10,5 +10,5 @@
 | `tracing-subscriber` | `0.3` + `env-filter` | |
 | Rust | 1.96.0 stable | |
 
-Crate names in the workspace: `vbrowser-core`, `vbrowser-engine`, package `app` (binary `vbrowser`).
+Crate names in the workspace: `inkr-core`, `inkr-engine`, package `app` (binary `inkr`).
 Edition 2021 (gpui-component 0.5.1 builds fine under it; not tried 2024).

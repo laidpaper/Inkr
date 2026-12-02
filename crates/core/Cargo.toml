@@ -1,5 +1,5 @@
 [package]
-name = "vbrowser-core"
+name = "inkr-core"
 version.workspace = true
 edition.workspace = true
 
