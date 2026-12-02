@@ -365,6 +365,7 @@ impl BrowserState {
             EngineEvent::AudibleChanged(audible) => tab.audible = *audible,
             EngineEvent::MutedChanged(muted) => tab.muted = *muted,
             EngineEvent::ZoomChanged(factor) => tab.zoom = *factor,
+            EngineEvent::BlockedCountChanged(count) => tab.blocked = *count,
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::CloseRequested

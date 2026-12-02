@@ -18,7 +18,7 @@ pub fn storage(cx: &App) -> Storage {
 }
 
 /// `%LOCALAPPDATA%\Inkr`.
-fn data_root() -> Option<PathBuf> {
+pub fn data_root() -> Option<PathBuf> {
     dirs::data_local_dir().map(|dir| dir.join("Inkr"))
 }
 
@@ -34,7 +34,7 @@ pub fn profile_dir() -> Option<PathBuf> {
 }
 
 /// Whether a scripted run chose its own profile folder.
-fn profile_overridden() -> bool {
+pub fn profile_overridden() -> bool {
     cfg!(any(debug_assertions, feature = "test-hook"))
         && std::env::var_os("INKR_PROFILE_DIR").is_some()
 }

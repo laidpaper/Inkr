@@ -78,6 +78,38 @@ pub fn host_of(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| host.to_owned())
 }
 
+/// Query parameters that only serve to follow the user from where the link was.
+fn is_tracking_param(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("utm_")
+        || matches!(
+            name.as_str(),
+            "fbclid" | "gclid" | "dclid" | "msclkid" | "mc_eid" | "igshid"
+        )
+}
+
+/// `url` without its tracking parameters, or `None` if it has none (or is not a web address).
+/// Everything else stays exactly as written.
+pub fn strip_tracking_params(url: &str) -> Option<String> {
+    host_of(url)?;
+    let (before, fragment) = match url.find('#') {
+        Some(at) => url.split_at(at),
+        None => (url, ""),
+    };
+    let (base, query) = before.split_once('?')?;
+    let all: Vec<&str> = query.split('&').collect();
+    let kept: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|pair| !is_tracking_param(pair.split('=').next().unwrap_or_default()))
+        .collect();
+    if kept.len() == all.len() {
+        return None;
+    }
+    let mark = if kept.is_empty() { "" } else { "?" };
+    Some(format!("{base}{mark}{}{fragment}", kept.join("&")))
+}
+
 fn has_known_scheme(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("http://")
@@ -177,6 +209,25 @@ mod tests {
     use super::*;
 
     const T: &str = DEFAULT_SEARCH_TEMPLATE;
+
+    #[test]
+    fn tracking_parameters_are_removed_and_nothing_else() {
+        for (url, clean) in [
+            ("https://a.test/p?utm_source=x", Some("https://a.test/p")),
+            (
+                "https://a.test/p?id=1&utm_medium=y&q=a%20b&FBCLID=z#part",
+                Some("https://a.test/p?id=1&q=a%20b#part"),
+            ),
+            ("http://a.test/?gclid=1&x", Some("http://a.test/?x")),
+            ("https://a.test/p?id=1", None),
+            ("https://a.test/p#utm_source=x", None),
+            ("https://a.test/p?futm_source=x", None),
+            ("file:///c:/a?utm_source=x", None),
+            ("about:blank", None),
+        ] {
+            assert_eq!(strip_tracking_params(url).as_deref(), clean, "{url}");
+        }
+    }
 
     #[test]
     fn view_source_only_for_pages_with_a_source() {

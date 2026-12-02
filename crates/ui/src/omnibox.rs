@@ -30,6 +30,8 @@ pub enum OmniboxEvent {
     Focused,
     /// The star was clicked.
     ToggleBookmark,
+    /// The content-blocking shield was clicked.
+    OpenShield,
     /// The zoom badge was clicked.
     ResetZoom,
     /// The user changed the text (typing, pasting, deleting; not the address being put in).
@@ -42,6 +44,15 @@ pub enum OmniboxEvent {
     RemoveSelected,
 }
 
+/// What the content-blocking shield shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shield {
+    /// Whether blocking is on for the site.
+    pub on: bool,
+    /// Requests refused on this page.
+    pub blocked: u32,
+}
+
 pub struct Omnibox {
     input: Entity<InputState>,
     /// URL of the active tab, shown when not editing.
@@ -50,6 +61,8 @@ pub struct Omnibox {
     zoom: Option<u32>,
     /// The star: `None` for a page that cannot be bookmarked, else whether it is.
     bookmark: Option<bool>,
+    /// The shield: `None` on pages that are not filtered.
+    shield: Option<Shield>,
     /// The last text put in by the host, which is not an edit when it comes back as a change.
     set_text: SharedString,
     /// Whether suggestions are shown: then the arrow keys and Shift+Delete are theirs.
@@ -106,6 +119,7 @@ impl Omnibox {
             url: SharedString::default(),
             zoom: None,
             bookmark: None,
+            shield: None,
             set_text: SharedString::default(),
             suggestions_open: false,
             bounds: Rc::new(Cell::new(Bounds::default())),
@@ -133,6 +147,14 @@ impl Omnibox {
     pub fn set_bookmark(&mut self, state: Option<bool>, cx: &mut Context<Self>) {
         if self.bookmark != state {
             self.bookmark = state;
+            cx.notify();
+        }
+    }
+
+    /// Sets the content-blocking shield: `None` hides it.
+    pub fn set_shield(&mut self, shield: Option<Shield>, cx: &mut Context<Self>) {
+        if self.shield != shield {
+            self.shield = shield;
             cx.notify();
         }
     }
@@ -321,6 +343,36 @@ impl Render for Omnibox {
                         .hover(move |s| s.bg(hover))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::ResetZoom)))
                         .child(format!("{percent}%")),
+                )
+            })
+            .when_some(self.shield, |d, shield| {
+                let hover = p.hover;
+                let (icon, color) = if shield.on {
+                    (Icon::Shield, p.accent)
+                } else {
+                    (Icon::ShieldOff, p.text_3)
+                };
+                d.child(
+                    div()
+                        .id("omnibox-shield")
+                        .flex_none()
+                        .h(px(24.))
+                        .min_w(px(24.))
+                        .px(px(4.))
+                        .rounded(px(metrics::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.))
+                        .cursor_pointer()
+                        .text_size(px(type_scale::UI_S))
+                        .text_color(p.text_2)
+                        .hover(move |s| s.bg(hover))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::OpenShield)))
+                        .child(icon.svg(metrics::ICON_OMNIBOX, color))
+                        .when(shield.on && shield.blocked > 0, |d| {
+                            d.child(shield.blocked.to_string())
+                        }),
                 )
             })
             .when_some(self.bookmark, |d, filled| {

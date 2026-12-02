@@ -46,6 +46,8 @@ pub enum EngineEvent {
     /// The page started or stopped playing sound.
     AudibleChanged(bool),
     MutedChanged(bool),
+    /// How many requests content filtering has refused since the page started loading.
+    BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).
     ZoomChanged(f64),
     /// Progress of a find-in-page search: the highlighted match (counting from 1, 0 for none) and

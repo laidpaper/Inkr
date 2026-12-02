@@ -1,0 +1,72 @@
+//! The shield in the address bar and its menu.
+
+use gpui::{point, px, Context, Window};
+use inkr_core::url_input::host_of;
+use inkr_engine::PageView as _;
+use inkr_ui::{context_menu::MenuItem, omnibox::Shield, theme::metrics};
+
+use super::BrowserWindow;
+use crate::shields;
+
+impl BrowserWindow {
+    /// What the shield shows for the active tab: nothing on pages that are not from the web.
+    pub(super) fn shield_state(&self, cx: &Context<Self>) -> Option<Shield> {
+        let tab = self.state.active_tab()?;
+        let host = host_of(&tab.url)?;
+        Some(Shield {
+            on: shields::enabled_for(cx, &host),
+            blocked: tab.blocked,
+        })
+    }
+
+    /// Only the shield changed (a request was refused): cheaper than `sync_chrome`.
+    pub(super) fn sync_shield(&mut self, cx: &mut Context<Self>) {
+        let shield = self.shield_state(cx);
+        self.omnibox
+            .update(cx, |omnibox, cx| omnibox.set_shield(shield, cx));
+    }
+
+    pub(super) fn open_shield_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shield) = self.shield_state(cx) else {
+            return;
+        };
+        let Some(host) = self.state.active_tab().and_then(|t| host_of(&t.url)) else {
+            return;
+        };
+        let summary = if !shields::is_ready(cx) {
+            "Filters are not loaded yet".to_owned()
+        } else if !shield.on {
+            "Blocking is off for this site".to_owned()
+        } else {
+            format!("{} blocked on this page", shield.blocked)
+        };
+        let toggle = if shield.on {
+            "Allow ads on this site"
+        } else {
+            "Block ads on this site"
+        };
+        let items = vec![
+            MenuItem {
+                label: summary.into(),
+                enabled: false,
+                separator_before: false,
+            },
+            MenuItem {
+                label: toggle.into(),
+                enabled: true,
+                separator_before: true,
+            },
+        ];
+        let pill = self.omnibox.read(cx).bounds();
+        let at = point(
+            pill.origin.x + pill.size.width - px(metrics::MENU_WIDTH),
+            pill.origin.y + pill.size.height + px(6.),
+        );
+        let turn_on = !shield.on;
+        self.open_popup_menu(at, items, window, cx, move |this, _, window, cx| {
+            shields::set_enabled(cx, &host, turn_on);
+            this.with_active_page(|page| page.reload());
+            this.sync_chrome(window, cx);
+        });
+    }
+}

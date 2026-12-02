@@ -1,0 +1,138 @@
+//! Content filtering for the running app (ADR-007): the one blocker every window shares, plus the
+//! profile's choices (sites with blocking off, tracking-parameter stripping). All of it is kept in
+//! memory, so a request never waits for the database.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::Rc,
+    sync::Arc,
+};
+
+use gpui::{App, Global};
+use inkr_blocker::{Blocker, Config};
+use inkr_core::{
+    url_input::{host_of, strip_tracking_params},
+    PageFilter, ResourceKind,
+};
+use inkr_storage::queries;
+
+use crate::data;
+
+const STRIP_KEY: &str = "strip_tracking_params";
+
+pub struct Filter {
+    blocker: Arc<Blocker>,
+    /// Hosts blocking is switched off for.
+    exempt: RefCell<HashSet<String>>,
+    strip: Cell<bool>,
+}
+
+impl Filter {
+    fn is_exempt(&self, page_url: &str) -> bool {
+        host_of(page_url).is_some_and(|host| self.exempt.borrow().contains(&host))
+    }
+}
+
+impl PageFilter for Filter {
+    fn should_block(&self, url: &str, page_url: &str, kind: ResourceKind) -> bool {
+        !self.is_exempt(page_url) && self.blocker.should_block(url, page_url, kind)
+    }
+
+    fn cosmetic_script(&self, page_url: &str) -> Option<String> {
+        if self.is_exempt(page_url) {
+            return None;
+        }
+        self.blocker.cosmetic_script(page_url)
+    }
+
+    fn rewrite_navigation(&self, url: &str) -> Option<String> {
+        self.strip.get().then(|| strip_tracking_params(url))?
+    }
+}
+
+struct Shields(Rc<Filter>);
+
+impl Global for Shields {}
+
+/// The filter lists of this run and where they are kept.
+fn config() -> Option<Config> {
+    // Scripted runs never download anything: they bring their own list files, if any.
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    if data::profile_overridden() {
+        return Some(Config {
+            dir: data::profile_dir()?.join("filters"),
+            sources: crate::test_hook::filter_lists(),
+        });
+    }
+    Some(Config {
+        dir: data::data_root()?.join("filters"),
+        sources: inkr_blocker::default_sources(),
+    })
+}
+
+/// Starts loading the filters (which happens on its own thread) and reads the profile's choices.
+/// Call once, after [`data::init`].
+pub fn init(cx: &mut App) {
+    let blocker = match config() {
+        Some(config) => Blocker::start(config),
+        None => Blocker::disabled(),
+    };
+    let (exempt, strip) = data::storage(cx)
+        .call_blocking(|conn| {
+            Ok((
+                queries::adblock_disabled_hosts(conn)?,
+                queries::kv_get(conn, STRIP_KEY)?,
+            ))
+        })
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "could not read the blocking choices");
+            Default::default()
+        });
+    cx.set_global(Shields(Rc::new(Filter {
+        blocker: Arc::new(blocker),
+        exempt: RefCell::new(exempt.into_iter().collect()),
+        strip: Cell::new(strip.as_deref() == Some("1")),
+    })));
+}
+
+/// What the engine asks about each request.
+pub fn filter(cx: &App) -> Rc<dyn PageFilter> {
+    cx.global::<Shields>().0.clone()
+}
+
+/// Whether the filter lists are in use yet.
+pub fn is_ready(cx: &App) -> bool {
+    cx.global::<Shields>().0.blocker.is_ready()
+}
+
+/// Whether blocking is on for `host`.
+pub fn enabled_for(cx: &App, host: &str) -> bool {
+    !cx.global::<Shields>().0.exempt.borrow().contains(host)
+}
+
+pub fn set_enabled(cx: &App, host: &str, enabled: bool) {
+    {
+        let mut exempt = cx.global::<Shields>().0.exempt.borrow_mut();
+        if enabled {
+            exempt.remove(host);
+        } else {
+            exempt.insert(host.to_owned());
+        }
+    }
+    tracing::info!(%host, enabled, "content blocking changed for a site");
+    let host = host.to_owned();
+    data::storage(cx).run(move |conn| queries::set_adblock_enabled(conn, &host, enabled));
+}
+
+/// Whether tracking parameters are removed from addresses.
+#[allow(dead_code)] // the app menu (6.5)
+pub fn strips_tracking(cx: &App) -> bool {
+    cx.global::<Shields>().0.strip.get()
+}
+
+#[allow(dead_code)] // the app menu (6.5)
+pub fn set_strips_tracking(cx: &App, on: bool) {
+    cx.global::<Shields>().0.strip.set(on);
+    data::storage(cx).run(move |conn| queries::kv_set(conn, STRIP_KEY, if on { "1" } else { "0" }));
+}

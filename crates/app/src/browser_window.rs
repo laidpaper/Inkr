@@ -13,7 +13,7 @@ use inkr_core::{
     LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, WindowSnapshot,
     DEFAULT_ZOOM, NEW_TAB_URL,
 };
-use inkr_engine::{EngineHost, PageHandle, PageView as _};
+use inkr_engine::{EngineHost, EngineOptions, PageHandle, PageView as _};
 use inkr_ui::{
     bookmarks_page::BookmarksPage,
     find_bar::FindBar,
@@ -29,7 +29,7 @@ use crate::{
     actions::*,
     app_windows, keymap,
     session::{self, Startup},
-    site_zoom,
+    shields, site_zoom,
 };
 
 mod bookmarks;
@@ -38,6 +38,7 @@ mod fullscreen;
 mod history;
 mod lifecycle;
 mod popup_menu;
+mod shield;
 mod suggest;
 
 pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
@@ -116,7 +117,7 @@ impl BrowserWindow {
         let state = restored.unwrap_or_else(blank);
 
         let mut error = None;
-        let engine = match create_engine(window) {
+        let engine = match create_engine(window, cx) {
             Ok((engine, rx)) => {
                 // Drain engine events on the main thread; callbacks themselves never touch GPUI.
                 cx.spawn_in(window, async move |this, cx| {
@@ -313,6 +314,13 @@ impl BrowserWindow {
         }
         let is_active = self.state.active == Some(tab);
         self.state.apply(tab, &event);
+        // Refused requests come in bursts and change nothing but the shield.
+        if matches!(event, EngineEvent::BlockedCountChanged(_)) {
+            if is_active {
+                self.sync_shield(cx);
+            }
+            return;
+        }
         if matches!(event, EngineEvent::UrlChanged(_)) {
             self.apply_site_zoom(tab, cx);
         }
@@ -449,6 +457,7 @@ impl BrowserWindow {
             OmniboxEvent::MoveSelection(step) => self.move_suggestion(*step, cx),
             OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
+            OmniboxEvent::OpenShield => self.open_shield_menu(window, cx),
             OmniboxEvent::ResetZoom => {
                 self.set_active_zoom(|_| DEFAULT_ZOOM, window, cx);
                 self.focus_active_page(window, cx);
@@ -463,7 +472,12 @@ impl BrowserWindow {
 
     // ---- tab operations ---------------------------------------------------------------------
 
-    fn navigate_active(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn navigate_active(
+        &mut self,
+        url: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let internal = is_internal_url(&url);
         let had_page = self.active_page().is_some();
         if let Some(tab) = self.state.active.and_then(|id| self.state.tab_mut(id)) {
@@ -636,10 +650,12 @@ impl BrowserWindow {
             None => (String::new(), String::new(), 100),
         };
         let star = self.star_state(cx);
+        let shield = self.shield_state(cx);
         self.omnibox.update(cx, |omnibox, cx| {
             omnibox.set_url(&url, cx);
             omnibox.set_zoom((zoom != 100).then_some(zoom), cx);
             omnibox.set_bookmark(star, cx);
+            omnibox.set_shield(shield, cx);
         });
         window.set_window_title(&format!("{title} — Inkr"));
         self.report_session(window, cx);
@@ -774,6 +790,7 @@ fn tab_title(tab: &Tab) -> String {
 
 fn create_engine(
     window: &Window,
+    cx: &App,
 ) -> anyhow::Result<(EngineHost, mpsc::UnboundedReceiver<TabEvent>)> {
     use anyhow::Context as _;
 
@@ -789,8 +806,12 @@ fn create_engine(
         .join("WebView2");
 
     let (tx, rx) = mpsc::unbounded();
-    let engine = EngineHost::new(&user_data_dir, handle, tx, &browser_arguments())
-        .context("creating EngineHost")?;
+    let options = EngineOptions {
+        browser_arguments: browser_arguments(),
+        filter: Some(shields::filter(cx)),
+    };
+    let engine =
+        EngineHost::new(&user_data_dir, handle, tx, options).context("creating EngineHost")?;
     Ok((engine, rx))
 }
 

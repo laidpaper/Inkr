@@ -2,6 +2,7 @@
 
 mod datefmt;
 mod events;
+mod filtering;
 mod fullscreen;
 mod geometry;
 mod internal;
@@ -17,6 +18,7 @@ pub use datefmt::{
     civil_from_days, day_label, day_start_ms, days_from_civil, local_day, time_label,
 };
 pub use events::{EngineEvent, TabEvent};
+pub use filtering::{PageFilter, ResourceKind};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
 pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};

@@ -5,7 +5,7 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
-use inkr_core::{TabEvent, TabId};
+use inkr_core::{PageFilter, TabEvent, TabId};
 use raw_window_handle::RawWindowHandle;
 use webview2_com::{
     CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler,
@@ -26,6 +26,15 @@ use super::{
 };
 use crate::EngineError;
 
+/// How the engine and its pages are set up.
+#[derive(Default, Clone)]
+pub struct EngineOptions {
+    /// Extra Chromium switches (measurement runs only).
+    pub browser_arguments: String,
+    /// Content filtering; `None` leaves every request alone.
+    pub filter: Option<Rc<dyn PageFilter>>,
+}
+
 /// Owns the WebView2 environment shared by every tab of a window. Cheap to clone; all clones share
 /// state. Must be created and used on the GPUI main thread only.
 #[derive(Clone)]
@@ -36,6 +45,7 @@ pub struct EngineHost {
 struct HostInner {
     sender: UnboundedSender<TabEvent>,
     parent: HWND,
+    filter: Option<Rc<dyn PageFilter>>,
     env: EnvState,
     /// When creation of the environment started, for the `env_ready` timing.
     created: std::time::Instant,
@@ -54,7 +64,7 @@ impl EngineHost {
         user_data_dir: &Path,
         parent: RawWindowHandle,
         sender: UnboundedSender<TabEvent>,
-        browser_arguments: &str,
+        options: EngineOptions,
     ) -> Result<Self, EngineError> {
         init_com()?;
         let parent = hwnd_from_raw(parent)?;
@@ -63,21 +73,26 @@ impl EngineHost {
         let inner = Rc::new(RefCell::new(HostInner {
             sender,
             parent,
+            filter: options.filter,
             env: EnvState::Creating(Vec::new()),
             created: std::time::Instant::now(),
         }));
-        create_environment(user_data_dir, browser_arguments, Rc::downgrade(&inner))?;
+        create_environment(
+            user_data_dir,
+            &options.browser_arguments,
+            Rc::downgrade(&inner),
+        )?;
         Ok(Self { inner })
     }
 
     /// Creates a page for `tab`. The handle is usable immediately: commands wait until the page
     /// exists. The page starts hidden; call `set_visible(true)` to show it.
     pub fn create_page(&self, tab: TabId, initial_url: Option<String>) -> PageHandle {
-        let (sender, parent) = {
+        let (sender, parent, filter) = {
             let host = self.inner.borrow();
-            (host.sender.clone(), host.parent)
+            (host.sender.clone(), host.parent, host.filter.clone())
         };
-        let handle = PageHandle::new(tab, sender, initial_url);
+        let handle = PageHandle::new(tab, sender, filter, initial_url);
 
         enum Next {
             Start(ICoreWebView2Environment),

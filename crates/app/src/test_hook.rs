@@ -54,6 +54,9 @@ enum Command {
     Dump,
     /// `open <url>`: a background tab, as a link opened from the active tab would be.
     OpenInBackground(String),
+    /// `go <url>`: the active tab navigates, as after Enter in the address bar. For tests of
+    /// other things than typing, which a desktop nobody looks at sometimes garbles.
+    Go(String),
     /// `key <keystroke>`: any keystroke, sent to the window as typed (`key shift-delete`). The
     /// modifiers cannot be posted as messages: GPUI reads them from the real keyboard.
     Typed(gpui::Keystroke),
@@ -62,6 +65,9 @@ enum Command {
 fn parse(text: &str) -> Option<Command> {
     if text == "dump" {
         return Some(Command::Dump);
+    }
+    if let Some(url) = text.strip_prefix("go ") {
+        return Some(Command::Go(url.trim().to_owned()));
     }
     if let Some(url) = text.strip_prefix("restore ") {
         return Some(Command::Restore(url.trim().to_owned()));
@@ -118,6 +124,7 @@ fn run(line: &str, cx: &mut App) {
                 Command::Key(key) => this.run_shortcut(key, window, cx),
                 Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
                 Command::Restore(url) => this.restore_tab(&url, cx),
+                Command::Go(url) => this.navigate_active(url, window, cx),
                 Command::Dump => this.dump_state(window, cx),
                 Command::Typed(_) => {}
             });
@@ -152,6 +159,21 @@ fn setting(name: &str) -> Option<u64> {
         .filter_map(|part| part.split_once('='))
         .find(|(key, _)| key.trim() == name)
         .and_then(|(_, value)| value.trim().parse().ok())
+}
+
+/// `INKR_FILTER_LISTS`: filter list files (separated by `;`) for a scripted run, which downloads
+/// nothing. Without it nothing is blocked.
+pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
+    let Some(value) = std::env::var_os("INKR_FILTER_LISTS") else {
+        return Vec::new();
+    };
+    std::env::split_paths(&value)
+        .enumerate()
+        .map(|(index, path)| inkr_blocker::ListSource {
+            name: format!("local{index}"),
+            location: inkr_blocker::Location::File(path),
+        })
+        .collect()
 }
 
 /// `INKR_BROWSER_ARGS`: switches to try on the engine, to measure what they do.

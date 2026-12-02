@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
-use inkr_core::{EngineEvent, RectI32, TabEvent, TabId};
+use inkr_core::{EngineEvent, PageFilter, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
     ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler,
@@ -20,6 +20,7 @@ use windows::{
 };
 
 use super::{
+    blocking,
     find::Finder,
     handlers::{self, Tokens},
     util::hstring,
@@ -35,13 +36,14 @@ pub struct PageHandle {
 pub(super) struct PageInner {
     tab: TabId,
     sender: UnboundedSender<TabEvent>,
+    filter: Option<Rc<dyn PageFilter>>,
     state: State,
 }
 
 enum State {
     /// Controller not created yet; commands wait here.
     Pending(Vec<Cmd>),
-    Ready(Ready),
+    Ready(Box<Ready>),
     Closed,
 }
 
@@ -51,6 +53,7 @@ struct Ready {
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
     tokens: Tokens,
+    filtering: blocking::Tokens,
     /// `None` on a runtime without the native find API.
     finder: Option<Rc<Finder>>,
     /// What was last applied, so per-frame repeats of the same rectangle cost nothing.
@@ -65,6 +68,7 @@ impl Drop for Ready {
     fn drop(&mut self) {
         self.finder = None;
         self.tokens.remove(&self.controller, &self.webview);
+        self.filtering.remove(&self.webview);
         // SAFETY: the controller is live and used on its creating thread; a failure only means
         // the page is already gone.
         let _ = unsafe { self.controller.Close() };
@@ -114,6 +118,7 @@ impl PageHandle {
     pub(super) fn new(
         tab: TabId,
         sender: UnboundedSender<TabEvent>,
+        filter: Option<Rc<dyn PageFilter>>,
         initial_url: Option<String>,
     ) -> Self {
         let queued = initial_url.map(Cmd::Navigate).into_iter().collect();
@@ -121,6 +126,7 @@ impl PageHandle {
             inner: Rc::new(RefCell::new(PageInner {
                 tab,
                 sender,
+                filter,
                 state: State::Pending(queued),
             })),
         }
@@ -378,10 +384,11 @@ pub(super) fn fail(page: &Weak<RefCell<PageInner>>, message: String) {
 pub(super) fn start(env: &ICoreWebView2Environment, parent: HWND, page: &Rc<RefCell<PageInner>>) {
     let weak = Rc::downgrade(page);
     let failure = weak.clone();
+    let environment = env.clone();
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
         move |error_code, controller| {
             match (error_code, controller) {
-                (Ok(()), Some(controller)) => on_controller_ready(controller, &weak),
+                (Ok(()), Some(controller)) => on_controller_ready(&environment, controller, &weak),
                 (Err(e), _) => fail(&weak, format!("Could not create the web view: {e}")),
                 (Ok(()), None) => fail(&weak, "WebView2 returned no controller".into()),
             }
@@ -395,7 +402,11 @@ pub(super) fn start(env: &ICoreWebView2Environment, parent: HWND, page: &Rc<RefC
     }
 }
 
-fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<PageInner>>) {
+fn on_controller_ready(
+    env: &ICoreWebView2Environment,
+    controller: ICoreWebView2Controller,
+    weak: &Weak<RefCell<PageInner>>,
+) {
     // The tab may have been closed while the controller was being created; then just clean up.
     let close = |controller: &ICoreWebView2Controller| {
         // SAFETY: live interface on its creating thread.
@@ -405,14 +416,14 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         close(&controller);
         return;
     };
-    let (tab, sender) = {
+    let (tab, sender, filter) = {
         let inner = page.borrow();
         if !matches!(inner.state, State::Pending(_)) {
             drop(inner);
             close(&controller);
             return;
         }
-        (inner.tab, inner.sender.clone())
+        (inner.tab, inner.sender.clone(), inner.filter.clone())
     };
 
     // SAFETY: live interface on its creating thread.
@@ -430,6 +441,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         controller,
         webview,
         tokens: Tokens::default(),
+        filtering: Default::default(),
         finder: None,
         bounds: None,
         // Hidden below, before anything can show it.
@@ -456,7 +468,18 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
             &sender,
             &mut ready.tokens,
             ready.capture_escape.clone(),
-        )
+        )?;
+        match filter.clone() {
+            Some(filter) => blocking::register(
+                env,
+                &ready.webview,
+                tab,
+                &sender,
+                filter,
+                &mut ready.filtering,
+            ),
+            None => Ok(()),
+        }
     };
     if let Err(e) = setup() {
         drop(ready);
@@ -471,7 +494,7 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
     let queued = {
         let mut guard = page.borrow_mut();
         let inner = &mut *guard;
-        match std::mem::replace(&mut inner.state, State::Ready(ready)) {
+        match std::mem::replace(&mut inner.state, State::Ready(Box::new(ready))) {
             State::Pending(queue) => queue,
             _ => Vec::new(),
         }

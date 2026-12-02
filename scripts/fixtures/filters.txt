@@ -1,0 +1,5 @@
+! Filters for scripts/p6-smoke.ps1; nothing real.
+/ads/tracker.js
+/banner/*$image
+/ads/frame$subdocument
+localhost,127.0.0.1##.ad-box

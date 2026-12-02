@@ -13,6 +13,13 @@ $pages = @{
   "/two"  = Page "two"  "<h1>Second page</h1>"
   # Clicking anywhere asks for element fullscreen.
   "/video" = Page "video" "<div id=v style='width:100vw;height:60vh;background:#333'></div><script>addEventListener('click',()=>v.requestFullscreen())</script>"
+  # Content blocking: the title says what got through (see scripts/fixtures/filters.txt).
+  "/ads"  = "<!doctype html><meta charset=utf-8><title>loading</title><div class=ad-box style='height:80px;background:#c33'>AD</div>" +
+    "<img id=i src='/banner/1.png'><iframe src='/ads/frame'></iframe><script src='/ads/tracker.js'></script><script src='/ads/app.js'></script>" +
+    "<script>addEventListener('load',()=>setTimeout(()=>{document.title='ads script='+(window.tracked?1:0)+' image='+(i.naturalWidth?1:0)+' frame='+(window.framed?1:0)+' box='+document.querySelector('.ad-box').offsetHeight},300))</script>"
+  "/ads/frame" = "<script>parent.framed=1</script>"
+  "/ads/tracker.js" = "window.tracked=1"
+  "/ads/app.js" = "window.app=1"
   # "needle" appears exactly 7 times in the visible text.
   "/find" = Page "find" ("<h1>Haystack</h1>" + ("<p>hay hay needle hay</p>" * 7))
   # A very quiet tone, started by a click (autoplay needs one).
@@ -39,7 +46,14 @@ try {
     Add-Content -Path $Log -Value ("GET {0} cache-control={1}" -f $path, $context.Request.Headers["Cache-Control"])
     if ($path -eq "/quit") { $context.Response.Close(); break }
     $response = $context.Response
-    if ($path -match '^/p/(\d+)$') {
+    if ($path -like "/banner/*") {
+      # A 1x1 picture, so a page can tell whether it arrived.
+      $bytes = [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+      $response.ContentType = "image/png"
+    } elseif ($path -like "*.js") {
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$pages[$path])
+      $response.ContentType = "application/javascript"
+    } elseif ($path -match '^/p/(\d+)$') {
       $bytes = [System.Text.Encoding]::UTF8.GetBytes((Article ([int]$Matches[1])))
       $response.ContentType = "text/html; charset=utf-8"
     } elseif ($pages.ContainsKey($path)) {

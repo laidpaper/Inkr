@@ -29,7 +29,29 @@ pub fn set_site_zoom(conn: &Connection, host: &str, zoom: Option<f64>) -> Result
          ON CONFLICT(host) DO UPDATE SET zoom = excluded.zoom",
         (host, zoom),
     )?;
-    // A row with nothing set in it is just clutter.
+    drop_empty_row(conn, host)
+}
+
+/// The hosts content blocking is switched off for.
+pub fn adblock_disabled_hosts(conn: &Connection) -> Result<Vec<String>> {
+    Ok(conn
+        .prepare("SELECT host FROM site_settings WHERE adblock_enabled = 0 ORDER BY host")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Switches content blocking on (the default, which is not stored) or off for `host`.
+pub fn set_adblock_enabled(conn: &Connection, host: &str, enabled: bool) -> Result<()> {
+    conn.execute(
+        "INSERT INTO site_settings(host, adblock_enabled) VALUES (?1, ?2)
+         ON CONFLICT(host) DO UPDATE SET adblock_enabled = excluded.adblock_enabled",
+        (host, (!enabled).then_some(false)),
+    )?;
+    drop_empty_row(conn, host)
+}
+
+/// A row with nothing set in it is just clutter.
+fn drop_empty_row(conn: &Connection, host: &str) -> Result<()> {
     conn.execute(
         "DELETE FROM site_settings WHERE host = ?1 AND zoom IS NULL AND adblock_enabled IS NULL",
         [host],
@@ -74,6 +96,27 @@ mod tests {
             all,
             [("a.test".to_owned(), 1.25), ("b.test".to_owned(), 0.5)]
         );
+    }
+
+    #[test]
+    fn blocking_can_be_switched_off_per_host_and_on_again() {
+        let conn = test_db();
+        assert!(adblock_disabled_hosts(&conn).expect("list").is_empty());
+        set_site_zoom(&conn, "b.test", Some(2.0)).expect("zoom");
+        set_adblock_enabled(&conn, "b.test", false).expect("off");
+        set_adblock_enabled(&conn, "a.test", false).expect("off");
+        assert_eq!(
+            adblock_disabled_hosts(&conn).expect("list"),
+            ["a.test", "b.test"]
+        );
+        set_adblock_enabled(&conn, "a.test", true).expect("on");
+        set_adblock_enabled(&conn, "b.test", true).expect("on");
+        assert!(adblock_disabled_hosts(&conn).expect("list").is_empty());
+        assert_eq!(site_zoom(&conn, "b.test").expect("zoom"), Some(2.0));
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM site_settings", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(rows, 1, "the row without any setting is removed");
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod data;
 mod keymap;
 mod perf;
 mod session;
+mod shields;
 mod site_zoom;
 #[cfg(any(debug_assertions, feature = "test-hook"))]
 mod test_hook;
@@ -60,6 +61,7 @@ fn main() {
             bookmarks::init(cx);
             session::init(cx);
             site_zoom::init(cx);
+            shields::init(cx);
             gpui_component::init(cx);
             inkr_ui::fonts::load(cx);
             inkr_ui::theme::init(cx);

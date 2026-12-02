@@ -8,6 +8,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 inkr-core = { path = "crates/core" }
+inkr-blocker = { path = "crates/blocker" }
 inkr-engine = { path = "crates/engine" }
 inkr-ui = { path = "crates/ui" }
 inkr-storage = { path = "crates/storage" }

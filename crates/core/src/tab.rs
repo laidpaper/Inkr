@@ -33,6 +33,8 @@ pub struct Tab {
     pub muted: bool,
     /// Page zoom factor (`1.0` = 100%).
     pub zoom: f64,
+    /// Requests refused by content filtering on the page now shown.
+    pub blocked: u32,
 }
 
 impl Tab {
@@ -58,6 +60,7 @@ impl Tab {
             audible: false,
             muted: false,
             zoom: crate::zoom::DEFAULT_ZOOM,
+            blocked: 0,
         }
     }
 }

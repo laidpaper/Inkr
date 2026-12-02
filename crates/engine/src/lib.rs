@@ -5,7 +5,11 @@ pub mod webview2;
 
 pub use error::EngineError;
 pub use inkr_core::{EngineEvent, TabEvent};
-pub use webview2::{host::EngineHost, page::PageHandle, popup::show_without_activating};
+pub use webview2::{
+    host::{EngineHost, EngineOptions},
+    page::PageHandle,
+    popup::show_without_activating,
+};
 
 use inkr_core::RectI32;
 
