@@ -21,6 +21,41 @@ function ShieldState() {
   Start-Sleep -Milliseconds 500
   return @((ReadLog) -split "`n" | Where-Object { $_ -match "dump shield=" }) | Select-Object -Last 1
 }
+# Another process the app started: `$suffix` is "<profile>" or "<profile>.private". Returns what is
+# needed to drive it; `Use-Process` makes the shared helpers talk to it.
+function Wait-Child($suffix, $skip = 0) {
+  $log = "$($script:commands).$suffix.log"
+  $pattern = "started another process pid=(\d+) args=\[[^\]]*\]"
+  $end = (Get-Date).AddSeconds(15)
+  do {
+    Start-Sleep -Milliseconds 200
+    $all = [regex]::Matches((ReadLog), $pattern)
+  } while ($all.Count -le $skip -and (Get-Date) -lt $end)
+  if ($all.Count -le $skip) { Write-Host "        (no process was started)"; return $null }
+  $process = Get-Process -Id ([int]$all[$all.Count - 1].Groups[1].Value)
+  $child = @{ app = $process; h = (Wait-MainWindow $process); log = $log; commands = "$($script:commands).$suffix" }
+  Use-Process $child { WaitLog "page ready" 30 | Out-Null; Start-Sleep -Seconds 1 }
+  return $child
+}
+function Use-Process($child, [scriptblock]$body) {
+  $saved = @($script:app, $script:h, $script:log, $script:commands)
+  $script:app, $script:h, $script:log, $script:commands = $child.app, $child.h, $child.log, $child.commands
+  try { & $body } finally { $script:app, $script:h, $script:log, $script:commands = $saved }
+}
+function Close-Child($child) {
+  [W]::PostMessage($child.h, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
+  $child.app.WaitForExit(20000) | Out-Null
+  if (-not $child.app.HasExited) { Stop-Process -Id $child.app.Id -Force; return $false }
+  return $true
+}
+# Row $row (from 0) of the browser menu; `$above` separators sit above it.
+function Open-MenuRow($row, $above) {
+  Click 1245 71
+  $menu = (Find-Popups)[0]
+  if (-not $menu) { Write-Host "        (no menu is open)"; return }
+  Click 100 (1 + 6 + 36 * $row + 18 + 13 * $above) $menu
+}
+
 function Requests($path) { return @(Get-Content $serverLog | Where-Object { $_ -match "^GET $path " }).Count }
 
 try {
@@ -58,6 +93,56 @@ try {
   Click 1155 71
   Click 100 74 (Find-Popups)[0]
   Check "and blocking can be switched on again" (WaitTitle "^ads script=0 image=0 frame=0 box=0" 20)
+
+  "--- 6.6 private windows"
+  Send-Key "go $base/login?as=normal"
+  Check "signing in as the normal user" (WaitTitle "^signed in" 15)
+  Start-Sleep -Seconds 1
+  $history = DumpNumber "history"
+  Send-Key "ctrl-shift-n"
+  $private = Wait-Child "Default.private"
+  Check "Ctrl+Shift+N starts a private window" ($null -ne $private)
+  Use-Process $private {
+    Check "it says so in its title" (WaitTitle "Inkr \(Private\)" 10)
+    Send-Key "go $base/who"
+    Check "it does not see the normal login" (WaitTitle "^who \[\]" 15)
+    Send-Key "go $base/login?as=secret"
+    Check "it can sign in by itself" (WaitTitle "^signed in" 15)
+    Send-Key "go $base/who"
+    Check "and stays signed in while open" (WaitTitle "^who \[user=secret\]" 15)
+    Capture "p6-private"
+  }
+  Check "closing it ends its process" (Close-Child $private)
+  Send-Key "go $base/who"
+  Check "the normal window is still the normal user" (WaitTitle "^who \[user=normal\]" 15)
+  Start-Sleep -Seconds 1
+  Check "the private visits are not in the history (only /who was added)" ((DumpNumber "history") -eq ($history + 1))
+  Send-Key "ctrl-shift-n"
+  $private = Wait-Child "Default.private" 1
+  Use-Process $private {
+    Send-Key "go $base/who"
+    Check "a new private window has none of the old private cookies" (WaitTitle "^who \[\]" 15)
+  }
+  Close-Child $private | Out-Null
+
+  "--- 6.5 profiles"
+  Open-MenuRow 3 1   # New profile (below New window, New private window, Default)
+  $second = Wait-Child "profile-2" 2
+  Check "New profile starts a process for it" ($null -ne $second)
+  Use-Process $second {
+    Check "its title names it" (WaitTitle "Inkr \(Profile 2\)" 10)
+    Send-Key "go $base/who"
+    Check "it does not see the first profile's login" (WaitTitle "^who \[\]" 15)
+    Send-Key "go $base/login?as=other"
+    Check "it signs in" (WaitTitle "^signed in" 15)
+    Start-Sleep -Seconds 1
+    Check "it has a history of its own" ((DumpNumber "history") -eq 2)
+    Capture "p6-profile"
+  }
+  Capture "p6-two-profiles"
+  Send-Key "go $base/who"
+  Check "the first profile keeps its own login" (WaitTitle "^who \[user=normal\].*\(Default\)" 15)
+  Close-Child $second | Out-Null
 
   "--- tracking parameters are left alone unless asked for"
   Send-Key "go $base/two?utm_source=x"

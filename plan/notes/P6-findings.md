@@ -13,3 +13,17 @@
 - Scripted runs never download lists: `INKR_FILTER_LISTS` names local files
   (`scripts/fixtures/filters.txt`).
 - Test hook: `go <url>` navigates the active tab (typing is sometimes garbled on the hidden desktop).
+
+## 6.5–6.6 Profiles and private windows
+- ADR-008: a process shows one profile (`--profile <id>`, `--private`). The profile list is
+  `profiles.json` beside the profile folders; the first normal process of a profile holds
+  `inkr.lock` in its folder and is the only one that restores and saves the session.
+- The browser menu (the "…" button, which did nothing until now) lists windows, profiles, history,
+  bookmarks and the link-tracker switch. "New profile" names it "Profile N"; renaming, recoloring
+  and deleting wait for settings (P8).
+- Private pages are made with `ICoreWebView2Environment10` controller options; on a runtime without
+  it the page fails rather than open as a normal one.
+- Private processes write no visits, titles, session, zoom or blocking choices. Bookmarks made there
+  are kept (asked for explicitly).
+- Scripted runs: a started process gets its own command file and log
+  (`<commands>.<profile>[.private][.log]`).

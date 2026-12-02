@@ -64,6 +64,7 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::BookmarkManager => Box::new(a::OpenBookmarkManager),
         K::Fullscreen => Box::new(a::ToggleFullscreen),
         K::NewWindow => Box::new(a::NewWindow),
+        K::NewPrivateWindow => Box::new(a::NewPrivateWindow),
         K::SelectTab(_) => return None,
     })
 }

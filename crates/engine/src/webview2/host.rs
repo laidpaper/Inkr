@@ -21,7 +21,7 @@ use windows::{
 };
 
 use super::{
-    page::{self, PageHandle, PageInner},
+    page::{self, PageHandle, PageInner, Setup},
     util::{com_err, hstring, hwnd_from_raw, init_com},
 };
 use crate::EngineError;
@@ -33,6 +33,8 @@ pub struct EngineOptions {
     pub browser_arguments: String,
     /// Content filtering; `None` leaves every request alone.
     pub filter: Option<Rc<dyn PageFilter>>,
+    /// Pages browse privately: their cookies and storage are gone with the last of them.
+    pub private: bool,
 }
 
 /// Owns the WebView2 environment shared by every tab of a window. Cheap to clone; all clones share
@@ -46,6 +48,7 @@ struct HostInner {
     sender: UnboundedSender<TabEvent>,
     parent: HWND,
     filter: Option<Rc<dyn PageFilter>>,
+    private: bool,
     env: EnvState,
     /// When creation of the environment started, for the `env_ready` timing.
     created: std::time::Instant,
@@ -74,6 +77,7 @@ impl EngineHost {
             sender,
             parent,
             filter: options.filter,
+            private: options.private,
             env: EnvState::Creating(Vec::new()),
             created: std::time::Instant::now(),
         }));
@@ -88,11 +92,15 @@ impl EngineHost {
     /// Creates a page for `tab`. The handle is usable immediately: commands wait until the page
     /// exists. The page starts hidden; call `set_visible(true)` to show it.
     pub fn create_page(&self, tab: TabId, initial_url: Option<String>) -> PageHandle {
-        let (sender, parent, filter) = {
+        let (sender, parent, setup) = {
             let host = self.inner.borrow();
-            (host.sender.clone(), host.parent, host.filter.clone())
+            let setup = Setup {
+                filter: host.filter.clone(),
+                private: host.private,
+            };
+            (host.sender.clone(), host.parent, setup)
         };
-        let handle = PageHandle::new(tab, sender, filter, initial_url);
+        let handle = PageHandle::new(tab, sender, setup, initial_url);
 
         enum Next {
             Start(ICoreWebView2Environment),

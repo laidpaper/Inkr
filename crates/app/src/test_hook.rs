@@ -161,6 +161,30 @@ fn setting(name: &str) -> Option<u64> {
         .and_then(|(_, value)| value.trim().parse().ok())
 }
 
+/// Another process of a scripted run gets a command file and a log of its own, named after what it
+/// shows (`<commands>.<profile>[.private]`, plus `.log`), so the script can drive it separately.
+pub fn prepare_child(command: &mut std::process::Command, options: &inkr_core::LaunchOptions) {
+    let Some(path) = std::env::var_os(ENV) else {
+        return;
+    };
+    let mut commands = path;
+    commands.push(format!(
+        ".{}{}",
+        options.profile,
+        if options.private { ".private" } else { "" }
+    ));
+    let mut log = commands.clone();
+    log.push(".log");
+    command.env(ENV, &commands);
+    let _ = std::fs::write(&commands, "");
+    match std::fs::File::create(&log) {
+        Ok(file) => {
+            command.stdout(file);
+        }
+        Err(e) => tracing::warn!(error = %e, "test hook: no log for the new process"),
+    }
+}
+
 /// `INKR_FILTER_LISTS`: filter list files (separated by `;`) for a scripted run, which downloads
 /// nothing. Without it nothing is blocked.
 pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {

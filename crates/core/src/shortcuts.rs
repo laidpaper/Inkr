@@ -31,6 +31,7 @@ pub enum ShortcutKey {
     BookmarkManager,
     Fullscreen,
     NewWindow,
+    NewPrivateWindow,
 }
 
 /// Keystrokes in GPUI's format (`ctrl-shift-t`, `alt-left`, `f6`, …), lower-case.
@@ -67,6 +68,7 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::BookmarkManager, &["ctrl-shift-o"]),
     (ShortcutKey::Fullscreen, &["f11"]),
     (ShortcutKey::NewWindow, &["ctrl-n"]),
+    (ShortcutKey::NewPrivateWindow, &["ctrl-shift-n"]),
 ];
 
 /// A key going down, as the engine sees it while the page has focus: a Windows virtual-key code
@@ -169,6 +171,7 @@ impl ShortcutKey {
                 | K::ToggleBookmarksBar
                 | K::BookmarkManager
                 | K::NewWindow
+                | K::NewPrivateWindow
                 | K::Fullscreen
         )
     }
@@ -179,7 +182,13 @@ impl ShortcutKey {
         use ShortcutKey as K;
         matches!(
             self,
-            K::NewTab | K::CloseTab | K::ReopenTab | K::ViewSource | K::NewWindow | K::Fullscreen
+            K::NewTab
+                | K::CloseTab
+                | K::ReopenTab
+                | K::ViewSource
+                | K::NewWindow
+                | K::NewPrivateWindow
+                | K::Fullscreen
         )
     }
 }

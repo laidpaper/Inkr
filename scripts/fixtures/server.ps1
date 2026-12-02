@@ -20,6 +20,9 @@ $pages = @{
   "/ads/frame" = "<script>parent.framed=1</script>"
   "/ads/tracker.js" = "window.tracked=1"
   "/ads/app.js" = "window.app=1"
+  # Signing in and asking who is signed in (profiles and private browsing).
+  "/login" = "<!doctype html><title>loading</title><script>document.cookie='user='+new URLSearchParams(location.search).get('as')+'; max-age=3600; path=/';document.title='signed in'</script>"
+  "/who" = "<!doctype html><title>loading</title><script>document.title='who ['+document.cookie+']'</script>"
   # "needle" appears exactly 7 times in the visible text.
   "/find" = Page "find" ("<h1>Haystack</h1>" + ("<p>hay hay needle hay</p>" * 7))
   # A very quiet tone, started by a click (autoplay needs one).

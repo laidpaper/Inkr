@@ -6,7 +6,7 @@ use inkr_storage::{queries, HistoryFilter};
 use inkr_ui::history_page::{ClearRange, HistoryPageEvent, HistoryRow};
 
 use super::BrowserWindow;
-use crate::data;
+use crate::{data, profile};
 
 /// How many entries the page lists at most.
 const PAGE_LIMIT: usize = 500;
@@ -14,6 +14,9 @@ const PAGE_LIMIT: usize = 500;
 impl BrowserWindow {
     /// A page finished loading: it is now part of the history.
     pub(super) fn record_visit(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        if profile::is_private() {
+            return;
+        }
         let Some(tab) = self.state.tab(tab) else {
             return;
         };
@@ -29,6 +32,9 @@ impl BrowserWindow {
 
     /// The title of a page that is in the history changed (it often arrives after the load).
     pub(super) fn record_title(&mut self, tab: TabId, title: &str, cx: &mut Context<Self>) {
+        if profile::is_private() {
+            return;
+        }
         let Some(tab) = self.state.tab(tab) else {
             return;
         };

@@ -7,7 +7,7 @@ use gpui::{App, Global};
 use inkr_core::DEFAULT_ZOOM;
 use inkr_storage::queries;
 
-use crate::data;
+use crate::{data, profile};
 
 struct Zooms(Rc<RefCell<HashMap<String, f64>>>);
 
@@ -39,6 +39,10 @@ pub fn set(cx: &App, host: &str, zoom: f64) {
         } else {
             zooms.insert(host.to_owned(), zoom);
         }
+    }
+    // A private run forgets zoom levels when it ends.
+    if profile::is_private() {
+        return;
     }
     let host = host.to_owned();
     data::storage(cx)

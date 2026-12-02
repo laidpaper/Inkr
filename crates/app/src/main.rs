@@ -7,6 +7,7 @@ mod browser_window;
 mod data;
 mod keymap;
 mod perf;
+mod profile;
 mod session;
 mod shields;
 mod site_zoom;
@@ -50,6 +51,9 @@ fn main() {
     }
 
     perf::mark_start();
+    profile::set_options(inkr_core::LaunchOptions::from_args(
+        std::env::args().skip(1),
+    ));
     let _log_guard = init_logging();
     tracing::info!("Inkr starting");
 
@@ -58,12 +62,16 @@ fn main() {
         .run(|cx: &mut App| {
             perf::stage("platform_ready");
             data::init(cx);
+            profile::init(cx);
             bookmarks::init(cx);
             session::init(cx);
             site_zoom::init(cx);
             shields::init(cx);
             gpui_component::init(cx);
             inkr_ui::fonts::load(cx);
+            if profile::is_private() {
+                inkr_ui::theme::use_private_palette();
+            }
             inkr_ui::theme::init(cx);
             inkr_ui::find_bar::init(cx);
             keymap::bind(cx);
@@ -72,13 +80,22 @@ fn main() {
             #[cfg(any(debug_assertions, feature = "test-hook"))]
             test_hook::start(cx);
 
-            if let Err(e) = app_windows::open(cx, None, session::Startup::AwaitSession) {
+            // Only the profile's first normal process brings its session back.
+            let restores = profile::keeps_session(cx);
+            let startup = if restores {
+                session::Startup::AwaitSession
+            } else {
+                session::Startup::Blank
+            };
+            if let Err(e) = app_windows::open(cx, None, startup) {
                 tracing::error!(error = %e, "failed to open main window");
                 cx.quit();
                 return;
             }
             perf::stage("window_opened");
-            session::restore_on_startup(cx);
+            if restores {
+                session::restore_on_startup(cx);
+            }
             cx.activate(true);
         });
 }

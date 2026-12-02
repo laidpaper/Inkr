@@ -27,6 +27,13 @@ use super::{
 };
 use crate::PageView;
 
+/// How a page is to be made.
+#[derive(Clone)]
+pub(super) struct Setup {
+    pub filter: Option<Rc<dyn PageFilter>>,
+    pub private: bool,
+}
+
 /// Cheap to clone; all clones are the same page.
 #[derive(Clone)]
 pub struct PageHandle {
@@ -36,7 +43,7 @@ pub struct PageHandle {
 pub(super) struct PageInner {
     tab: TabId,
     sender: UnboundedSender<TabEvent>,
-    filter: Option<Rc<dyn PageFilter>>,
+    setup: Setup,
     state: State,
 }
 
@@ -118,7 +125,7 @@ impl PageHandle {
     pub(super) fn new(
         tab: TabId,
         sender: UnboundedSender<TabEvent>,
-        filter: Option<Rc<dyn PageFilter>>,
+        setup: Setup,
         initial_url: Option<String>,
     ) -> Self {
         let queued = initial_url.map(Cmd::Navigate).into_iter().collect();
@@ -126,7 +133,7 @@ impl PageHandle {
             inner: Rc::new(RefCell::new(PageInner {
                 tab,
                 sender,
-                filter,
+                setup,
                 state: State::Pending(queued),
             })),
         }
@@ -396,9 +403,31 @@ pub(super) fn start(env: &ICoreWebView2Environment, parent: HWND, page: &Rc<RefC
         },
     ));
 
-    // SAFETY: `parent` is the GPUI window's HWND, valid for the life of the window.
-    if let Err(e) = unsafe { env.CreateCoreWebView2Controller(parent, &handler) } {
+    let private = page.borrow().setup.private;
+    if let Err(e) = create_controller(env, parent, private, &handler) {
         fail(&failure, format!("Could not create the web view: {e}"));
+    }
+}
+
+/// Asks for a controller. A private page is never made any other way: a runtime without private
+/// mode fails the page instead.
+fn create_controller(
+    env: &ICoreWebView2Environment,
+    parent: HWND,
+    private: bool,
+    handler: &ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
+) -> windows::core::Result<()> {
+    if !private {
+        // SAFETY: `parent` is the GPUI window's HWND, valid for the life of the window.
+        return unsafe { env.CreateCoreWebView2Controller(parent, handler) };
+    }
+    let env10 = env.cast::<ICoreWebView2Environment10>()?;
+    // SAFETY: live interface on its creating thread; `parent` as above; the options and the
+    // handler are ref-counted by COM.
+    unsafe {
+        let options = env10.CreateCoreWebView2ControllerOptions()?;
+        options.SetIsInPrivateModeEnabled(true)?;
+        env10.CreateCoreWebView2ControllerWithOptions(parent, &options, handler)
     }
 }
 
@@ -423,7 +452,7 @@ fn on_controller_ready(
             close(&controller);
             return;
         }
-        (inner.tab, inner.sender.clone(), inner.filter.clone())
+        (inner.tab, inner.sender.clone(), inner.setup.filter.clone())
     };
 
     // SAFETY: live interface on its creating thread.

@@ -35,6 +35,7 @@ gpui::actions!(
         Print,
         ViewSource,
         NewWindow,
+        NewPrivateWindow,
         ToggleFullscreen,
     ]
 );

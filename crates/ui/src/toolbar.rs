@@ -1,13 +1,23 @@
 //! The toolbar (spec §5 "Toolbar buttons"): Back, Forward, Reload/Stop, omnibox, Menu.
 
-use gpui::{div, prelude::*, px, AnyElement, App, Entity, IntoElement, RenderOnce, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Entity, IntoElement, RenderOnce, SharedString, Window,
+};
 
 use crate::{
     icons::Icon,
     omnibox::Omnibox,
     tab_strip::Callback,
-    theme::{metrics, Palette, PaletteExt as _},
+    theme::{self, metrics, type_scale, Palette, PaletteExt as _},
 };
+
+/// Says whose window this is, when that is not obvious.
+#[derive(Debug, Clone)]
+pub struct ProfileChip {
+    pub label: SharedString,
+    /// Index into the profile colors.
+    pub color: u8,
+}
 
 #[derive(IntoElement)]
 pub struct Toolbar {
@@ -15,6 +25,7 @@ pub struct Toolbar {
     pub can_go_forward: bool,
     pub loading: bool,
     pub omnibox: Entity<Omnibox>,
+    pub profile: Option<ProfileChip>,
     pub on_back: Callback,
     pub on_forward: Callback,
     pub on_reload: Callback,
@@ -62,6 +73,10 @@ impl RenderOnce for Toolbar {
             ))
             .child(button("toolbar-reload", reload_icon, true, &p, reload_cb))
             .child(self.omnibox)
+            .children(
+                self.profile
+                    .map(|chip| profile_chip(chip, &p, self.on_menu.clone())),
+            )
             .child(button(
                 "toolbar-menu",
                 Icon::Ellipsis,
@@ -70,6 +85,35 @@ impl RenderOnce for Toolbar {
                 self.on_menu,
             ))
     }
+}
+
+fn profile_chip(chip: ProfileChip, p: &Palette, on_click: Callback) -> AnyElement {
+    let hover = p.press;
+    div()
+        .id("toolbar-profile")
+        .flex_none()
+        .h(px(26.))
+        .max_w(px(180.))
+        .px(px(10.))
+        .rounded(px(13.))
+        .bg(p.hover)
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .text_size(px(type_scale::UI_S))
+        .text_color(p.text_2)
+        .child(
+            div()
+                .flex_none()
+                .size(px(9.))
+                .rounded(px(4.5))
+                .bg(theme::profile_color(chip.color)),
+        )
+        .child(div().truncate().child(chip.label))
+        .into_any_element()
 }
 
 /// A 34×34 ghost button. Disabled buttons are dimmed and inert.

@@ -7,7 +7,7 @@ use gpui::{App, AppContext as _, Context, Entity, Global};
 use inkr_core::{SessionSnapshot, WindowSnapshot};
 use inkr_storage::queries;
 
-use crate::{app_windows, browser_window::BrowserWindow, data};
+use crate::{app_windows, browser_window::BrowserWindow, data, profile};
 
 /// The key in the database's key-value table.
 const SESSION_KEY: &str = "session";
@@ -86,6 +86,10 @@ impl Session {
     }
 
     fn save_now(&self, cx: &mut Context<Self>) {
+        // A private run, or a second process of the profile, leaves the saved session alone.
+        if !profile::keeps_session(cx) {
+            return;
+        }
         let storage = data::storage(cx);
         if self.windows.is_empty() {
             storage.run(|conn| queries::kv_delete(conn, SESSION_KEY));

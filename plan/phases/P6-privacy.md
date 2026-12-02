@@ -40,15 +40,17 @@ windows, clear browsing data.
       (persist in `site_settings.adblock_enabled`), reload on change.
 
 ### 6.5 Profiles
-- [ ] A profile = its own user data folder + its own SQLite DB + settings.
-- [ ] `EngineHost` per profile (windows of the same profile share it).
-- [ ] Profile picker in menu; window title/tab strip shows profile color.
+- [x] A profile = its own user data folder + its own SQLite DB + settings.
+- [x] `EngineHost` per profile (windows of the same profile share it).
+      _One process per profile instead: `decisions/ADR-008`._
+- [x] Profile picker in menu; window title/tab strip shows profile color.
+      _The color is a chip in the toolbar; the title names the profile._
 
 ### 6.6 Private windows
-- [ ] Ctrl+Shift+N → window with controllers created with
+- [x] Ctrl+Shift+N → window with controllers created with
       `ICoreWebView2ControllerOptions::put_IsInPrivateModeEnabled(true)`
       (`CreateCoreWebView2ControllerWithOptions`, ICoreWebView2Environment10).
-- [ ] No history/session writes from private windows. Distinct dark chrome color.
+- [x] No history/session writes from private windows. Distinct dark chrome color.
 
 ### 6.7 Clear browsing data
 - [ ] Dialog: time range + kinds (history, cookies & site data, cache, downloads list).

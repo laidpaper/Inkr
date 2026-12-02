@@ -7,6 +7,7 @@ mod fullscreen;
 mod geometry;
 mod internal;
 mod lifecycle;
+mod profiles;
 mod session;
 mod shortcuts;
 mod state;
@@ -23,6 +24,9 @@ pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
 pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};
 pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
+pub use profiles::{
+    is_profile_id, LaunchOptions, ProfileInfo, Profiles, DEFAULT_PROFILE_ID, PROFILE_COLORS,
+};
 pub use session::{SessionSnapshot, TabSnapshot, WindowSnapshot};
 pub use shortcuts::{KeyPress, ShortcutKey, BINDINGS as SHORTCUT_BINDINGS};
 pub use state::{BrowserState, NEW_TAB_URL};

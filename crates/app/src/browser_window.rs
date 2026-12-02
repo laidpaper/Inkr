@@ -21,17 +21,18 @@ use inkr_ui::{
     omnibox::{Omnibox, OmniboxEvent},
     tab_strip::Callback,
     theme::{self, type_scale, PaletteExt as _},
-    toolbar::Toolbar,
+    toolbar::{ProfileChip, Toolbar},
 };
 use raw_window_handle::HasWindowHandle;
 
 use crate::{
     actions::*,
-    app_windows, keymap,
+    app_windows, keymap, profile,
     session::{self, Startup},
     shields, site_zoom,
 };
 
+mod app_menu;
 mod bookmarks;
 mod find;
 mod fullscreen;
@@ -57,6 +58,9 @@ pub struct BrowserWindow {
     /// The site each tab's zoom was last set for (`None`: no site yet). Not the tab's address,
     /// which changes the moment a navigation is typed in.
     zoom_hosts: HashMap<TabId, Option<String>>,
+    /// Whose window this is: shown in the toolbar and the window title.
+    profile_chip: Option<ProfileChip>,
+    title_suffix: String,
     /// Set when the engine could not start; shown in place of the page.
     error: Option<SharedString>,
     omnibox: Entity<Omnibox>,
@@ -183,7 +187,10 @@ impl BrowserWindow {
             });
         }
 
+        let (profile_chip, title_suffix) = app_menu::identity();
         let mut this = Self {
+            profile_chip,
+            title_suffix,
             state,
             engine,
             pages: HashMap::new(),
@@ -657,7 +664,7 @@ impl BrowserWindow {
             omnibox.set_bookmark(star, cx);
             omnibox.set_shield(shield, cx);
         });
-        window.set_window_title(&format!("{title} — Inkr"));
+        window.set_window_title(&format!("{title} — Inkr{}", self.title_suffix));
         self.report_session(window, cx);
         cx.notify();
     }
@@ -809,6 +816,7 @@ fn create_engine(
     let options = EngineOptions {
         browser_arguments: browser_arguments(),
         filter: Some(shields::filter(cx)),
+        private: profile::is_private(),
     };
     let engine =
         EngineHost::new(&user_data_dir, handle, tx, options).context("creating EngineHost")?;
@@ -842,14 +850,14 @@ impl Render for BrowserWindow {
             can_go_forward: active.is_some_and(|t| t.can_go_forward),
             loading: active.is_some_and(|t| t.loading),
             omnibox: self.omnibox.clone(),
+            profile: self.profile_chip.clone(),
             on_back: Self::callback(&view, |this, _, _| this.with_active_page(|p| p.go_back())),
             on_forward: Self::callback(&view, |this, _, _| {
                 this.with_active_page(|p| p.go_forward())
             }),
             on_reload: Self::callback(&view, |this, _, _| this.reload_or_stop()),
             on_stop: Self::callback(&view, |this, _, _| this.reload_or_stop()),
-            // The app menu will be a popup window (ADR-004); no phase task covers it yet.
-            on_menu: Rc::new(|_: &mut Window, _: &mut App| {}),
+            on_menu: Self::callback(&view, |this, window, cx| this.open_app_menu(window, cx)),
         };
 
         let bar = self.bookmarks_bar(cx);
@@ -988,14 +996,9 @@ impl Render for BrowserWindow {
             }))
             .on_action(cx.listener(|this, _: &Print, _, _| this.with_active_page(|p| p.print())))
             .on_action(cx.listener(|this, _: &ViewSource, window, cx| this.view_source(window, cx)))
-            .on_action(cx.listener(|_, _: &NewWindow, window, cx| {
-                let bounds = app_windows::cascaded(window.bounds());
-                // Deferred: a window cannot be opened while this one is handling an event.
-                cx.defer(move |cx| {
-                    if let Err(e) = app_windows::open(cx, Some(bounds), Startup::Blank) {
-                        tracing::error!(error = %e, "failed to open a new window");
-                    }
-                });
+            .on_action(cx.listener(|this, _: &NewWindow, window, cx| this.new_window(window, cx)))
+            .on_action(cx.listener(|this, _: &NewPrivateWindow, window, cx| {
+                this.new_private_window(window, cx)
             }))
             .on_action(cx.listener(|this, _: &ToggleFullscreen, window, cx| {
                 this.toggle_fullscreen(window, cx)

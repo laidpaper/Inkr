@@ -1,8 +1,11 @@
 //! "Paper & Ink" design tokens (plan/design/design-spec.md) and how they are applied to
 //! gpui-component's theme. This is the only file with color literals.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui::{px, rgb, rgba, App, Global, Hsla, Window, WindowAppearance};
 use gpui_component::Theme;
+use inkr_core::PROFILE_COLORS;
 
 /// Font families (bundled, see `fonts.rs`). If loading ever fails, GPUI falls back to a system
 /// font; the spec's fallbacks are Segoe UI (sans) and Georgia (serif).
@@ -136,11 +139,55 @@ impl Palette {
         }
     }
 
+    /// Private browsing: Ink with a violet cast, so it cannot be mistaken for a normal window.
+    pub fn private() -> Self {
+        Self {
+            chrome: rgb(0x1E1729).into(),
+            raised: rgb(0x28203A).into(),
+            field: rgb(0x322946).into(),
+            field_focus: rgb(0x392F50).into(),
+            popover: rgb(0x2F2742).into(),
+            border: rgb(0x453A5C).into(),
+            border_strong: rgb(0x5C4F78).into(),
+            accent: rgb(0xC4A7F5).into(),
+            accent_soft: rgba(0xC4A7F529).into(), // 16%
+            on_accent: rgb(0x1A1424).into(),
+            ..Self::ink()
+        }
+    }
+
     pub fn for_appearance(appearance: WindowAppearance) -> Self {
         match appearance {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::ink(),
             WindowAppearance::Light | WindowAppearance::VibrantLight => Self::paper(),
         }
+    }
+}
+
+/// The color that marks a profile (`inkr_core::PROFILE_COLORS` of them).
+pub fn profile_color(index: u8) -> Hsla {
+    const COLORS: [u32; PROFILE_COLORS as usize] =
+        [0x1F6B4A, 0x2F6FB3, 0xB4572F, 0x8A4FB0, 0xA67C12, 0xB43F6B];
+    rgb(COLORS[usize::from(index % PROFILE_COLORS)]).into()
+}
+
+/// Set once at startup by a private run.
+static PRIVATE: AtomicBool = AtomicBool::new(false);
+
+/// Makes this process use the private-browsing palette. Call before [`init`].
+pub fn use_private_palette() {
+    PRIVATE.store(true, Ordering::Relaxed);
+}
+
+fn is_private() -> bool {
+    PRIVATE.load(Ordering::Relaxed)
+}
+
+fn palette_for(appearance: WindowAppearance) -> Palette {
+    if is_private() {
+        Palette::private()
+    } else {
+        Palette::for_appearance(appearance)
     }
 }
 
@@ -170,6 +217,9 @@ impl PaletteExt for App {
 /// Developer override: `INKR_THEME=dark|light` ignores the Windows setting (for screenshots
 /// and checking both themes without changing the system theme).
 fn forced_appearance() -> Option<WindowAppearance> {
+    if is_private() {
+        return Some(WindowAppearance::Dark);
+    }
     match std::env::var("INKR_THEME")
         .ok()?
         .to_ascii_lowercase()
@@ -185,7 +235,7 @@ fn forced_appearance() -> Option<WindowAppearance> {
 /// Call right after `gpui_component::init`.
 pub fn init(cx: &mut App) {
     let appearance = forced_appearance().unwrap_or_else(|| cx.window_appearance());
-    let palette = Palette::for_appearance(appearance);
+    let palette = palette_for(appearance);
     cx.set_global(ActivePalette(palette));
 }
 
@@ -194,7 +244,7 @@ pub fn init(cx: &mut App) {
 /// `Theme::sync_system_appearance` resets the colors it maps.
 pub fn apply(window: &mut Window, cx: &mut App) {
     let appearance = forced_appearance().unwrap_or_else(|| window.appearance());
-    let palette = Palette::for_appearance(appearance);
+    let palette = palette_for(appearance);
     Theme::change(appearance, Some(window), cx);
 
     let theme = Theme::global_mut(cx);
@@ -250,6 +300,15 @@ mod tests {
         // Text must be lighter than the background in Ink, darker in Paper.
         assert!(ink.text.l > ink.raised.l);
         assert!(paper.text.l < paper.raised.l);
+    }
+
+    #[test]
+    fn the_private_palette_is_dark_and_its_own() {
+        let private = Palette::private();
+        assert!(private.dark);
+        assert_ne!(private.chrome, Palette::ink().chrome);
+        assert_ne!(profile_color(0), profile_color(1));
+        assert_eq!(profile_color(PROFILE_COLORS), profile_color(0));
     }
 
     #[test]

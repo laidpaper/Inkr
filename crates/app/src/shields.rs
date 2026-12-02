@@ -17,7 +17,7 @@ use inkr_core::{
 };
 use inkr_storage::queries;
 
-use crate::data;
+use crate::{data, profile};
 
 const STRIP_KEY: &str = "strip_tracking_params";
 
@@ -61,12 +61,12 @@ fn config() -> Option<Config> {
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if data::profile_overridden() {
         return Some(Config {
-            dir: data::profile_dir()?.join("filters"),
+            dir: data::root()?.join("filters"),
             sources: crate::test_hook::filter_lists(),
         });
     }
     Some(Config {
-        dir: data::data_root()?.join("filters"),
+        dir: data::root()?.join("filters"),
         sources: inkr_blocker::default_sources(),
     })
 }
@@ -121,18 +121,23 @@ pub fn set_enabled(cx: &App, host: &str, enabled: bool) {
         }
     }
     tracing::info!(%host, enabled, "content blocking changed for a site");
+    // A private run forgets the choice when it ends.
+    if profile::is_private() {
+        return;
+    }
     let host = host.to_owned();
     data::storage(cx).run(move |conn| queries::set_adblock_enabled(conn, &host, enabled));
 }
 
 /// Whether tracking parameters are removed from addresses.
-#[allow(dead_code)] // the app menu (6.5)
 pub fn strips_tracking(cx: &App) -> bool {
     cx.global::<Shields>().0.strip.get()
 }
 
-#[allow(dead_code)] // the app menu (6.5)
 pub fn set_strips_tracking(cx: &App, on: bool) {
     cx.global::<Shields>().0.strip.set(on);
+    if profile::is_private() {
+        return;
+    }
     data::storage(cx).run(move |conn| queries::kv_set(conn, STRIP_KEY, if on { "1" } else { "0" }));
 }

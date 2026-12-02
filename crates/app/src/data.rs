@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
+use inkr_core::DEFAULT_PROFILE_ID;
 use inkr_storage::Storage;
 
 /// The database, as an app-wide global (`cx.global::<Data>()`).
@@ -17,23 +18,28 @@ pub fn storage(cx: &App) -> Storage {
     cx.global::<Data>().storage.clone()
 }
 
-/// `%LOCALAPPDATA%\Inkr`.
-pub fn data_root() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("Inkr"))
-}
-
-/// The folder of the profile in use: `%LOCALAPPDATA%\Inkr\Profiles\Default`. (Several profiles
-/// come with P6.)
-pub fn profile_dir() -> Option<PathBuf> {
-    // Scripted runs keep their data apart from the user's own.
+/// `%LOCALAPPDATA%\Inkr`: what the profiles share. A scripted run keeps everything in the folder
+/// it names instead, apart from the user's data.
+pub fn root() -> Option<PathBuf> {
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if let Some(dir) = std::env::var_os("INKR_PROFILE_DIR") {
         return Some(dir.into());
     }
-    data_root().map(|root| root.join("Profiles").join("Default"))
+    dirs::data_local_dir().map(|dir| dir.join("Inkr"))
 }
 
-/// Whether a scripted run chose its own profile folder.
+/// The folder of the profile in use: `%LOCALAPPDATA%\Inkr\Profiles\<id>`. (The default profile of
+/// a scripted run is the folder it names itself.)
+pub fn profile_dir() -> Option<PathBuf> {
+    let id = crate::profile::options().profile;
+    let root = root()?;
+    if profile_overridden() && id == DEFAULT_PROFILE_ID {
+        return Some(root);
+    }
+    Some(root.join("Profiles").join(id))
+}
+
+/// Whether a scripted run chose its own data folder.
 pub fn profile_overridden() -> bool {
     cfg!(any(debug_assertions, feature = "test-hook"))
         && std::env::var_os("INKR_PROFILE_DIR").is_some()
