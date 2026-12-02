@@ -63,7 +63,7 @@ try {
   Check "Ctrl+- steps back to 110%" (WaitTitle "^two 1149x" 8)
   Focus-Omnibox; TypeText "$base/one"; Enter
   Check "the zoom stays after navigating" (WaitTitle "^one 1149x" 10)
-  Click 1150 70   # the zoom badge at the right end of the address bar (left of the star)
+  Click 1118 70   # the zoom badge at the right end of the address bar (left of the shield and star)
   Check "clicking the badge resets to 100%" (WaitTitle "^one 1264x" 8)
 
   # Ctrl+wheel inside the page: the engine reports the change, the app adopts it. A *posted* wheel

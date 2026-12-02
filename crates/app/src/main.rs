@@ -25,7 +25,9 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
             .unwrap_or_else(|_| "info,inkr_engine=debug,inkr=debug".into())
     };
 
-    if cfg!(debug_assertions) {
+    // A scripted release build (measurements) reads the log from the console, like a debug one.
+    let scripted = cfg!(feature = "test-hook") && std::env::var_os("INKR_TEST_COMMANDS").is_some();
+    if cfg!(debug_assertions) || scripted {
         tracing_subscriber::fmt().with_env_filter(filter()).init();
         return None;
     }

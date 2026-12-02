@@ -200,6 +200,11 @@ pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
         .collect()
 }
 
+/// `INKR_NO_FILTER=1`: requests are not even looked at, to measure what looking costs.
+pub fn filtering_off() -> bool {
+    std::env::var_os("INKR_NO_FILTER").is_some()
+}
+
 /// `INKR_BROWSER_ARGS`: switches to try on the engine, to measure what they do.
 pub fn browser_arguments() -> Option<String> {
     std::env::var("INKR_BROWSER_ARGS")

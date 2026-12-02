@@ -834,7 +834,7 @@ fn create_engine(
     let (tx, rx) = mpsc::unbounded();
     let options = EngineOptions {
         browser_arguments: browser_arguments(),
-        filter: Some(shields::filter(cx)),
+        filter: filtering().then(|| shields::filter(cx)),
         private: profile::is_private(),
     };
     let engine =
@@ -1118,6 +1118,15 @@ fn message_page(
         );
     }
     page.into_any_element()
+}
+
+/// Whether pages are filtered at all (a measurement run may say no).
+fn filtering() -> bool {
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    if crate::test_hook::filtering_off() {
+        return false;
+    }
+    true
 }
 
 /// Extra Chromium command-line switches for the engine. None are shipped (plan/notes/perf.md); a

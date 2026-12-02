@@ -49,7 +49,15 @@ try {
     Add-Content -Path $Log -Value ("GET {0} cache-control={1}" -f $path, $context.Request.Headers["Cache-Control"])
     if ($path -eq "/quit") { $context.Response.Close(); break }
     $response = $context.Response
-    if ($path -like "/banner/*") {
+    if ($path -like "/asset/*") {
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes("window.a=(window.a||0)+1")
+      $response.ContentType = "application/javascript"
+      $response.Headers.Add("Cache-Control", "no-store")
+    } elseif ($path -eq "/heavy") {
+      $tags = (1..300 | ForEach-Object { "<script src='/asset/$_.js?r=$($context.Request.Url.Query.TrimStart('?'))'></script>" }) -join ""
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes("<!doctype html><title>heavy</title>$tags<script>document.title='heavy '+window.a</script>")
+      $response.ContentType = "text/html; charset=utf-8"
+    } elseif ($path -like "/banner/*") {
       # A 1x1 picture, so a page can tell whether it arrived.
       $bytes = [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
       $response.ContentType = "image/png"

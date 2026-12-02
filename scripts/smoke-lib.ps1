@@ -40,8 +40,7 @@ $script:fail = 0
 function Check($label, $ok) { if ($ok) { "  PASS  $label" } else { "  FAIL  $label"; $script:fail++ } }
 
 # Starts the debug build with the test hook, parked off-screen without activating it.
-function Start-App($name) {
-  $exe = Join-Path $Repo "target\debug\inkr.exe"
+function Start-App($name, $exe = (Join-Path $Repo "target\debug\inkr.exe")) {
   # Unique per run, so an instance left over from an earlier run is not driven by this one.
   $script:log = Join-Path $OutDir "$name-$PID.log"
   $script:commands = Join-Path $OutDir "$name-$PID.commands"

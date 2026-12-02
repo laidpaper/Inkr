@@ -35,3 +35,10 @@
 - Clearing history also empties the list Ctrl+Shift+T reopens from. Bookmarks are never touched.
 - "Remove link trackers" is a switch in the browser menu, off by default. A navigation that carries
   a body (a form being sent) is left alone.
+
+## Verification state (2026-12-02)
+- `scripts/p6-smoke.ps1` passes, and so do the tabs, p3, windows, p5 and lifecycle scripts (p3's
+  click on the zoom badge moved: the shield now sits between it and the star).
+- Overhead: `notes/perf.md`. A release build with `test-hook`, when scripted, logs to the console.
+- **Not verified** (needs the real lists downloaded): the download itself, an ad-heavy news site,
+  and the cache loading in < 50 ms with full-size lists.

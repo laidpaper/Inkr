@@ -162,3 +162,18 @@ the other 19 hidden, nothing touched. Engine memory, sampled every five minutes:
 - Switching to a *discarded* tab (12–24 ms of UI work in that run, ≈ 40 ms until the frame) goes over
   the 16 ms budget for the worst cases: it has to create a page. Live and suspended tabs switch in
   2–13 ms.
+
+## P6: content filtering overhead (2026-12-02)
+`scripts/filter-perf.ps1` (release build with `test-hook`, hidden desktop): a local page with 300
+uncached scripts, 11 timed loads per run, median load time.
+
+| Run | Median | Min–max |
+|---|---|---|
+| no request looked at | 318 ms | 302–331 |
+| every request matched, 80,000 generated rules | 323 ms | 313–332 |
+| no request looked at, again | 328 ms | 306–333 |
+
+Overhead against the mean of the two baselines: **0.0 %**, i.e. below the run-to-run noise (budget
+< 5 %). The generated list compiled in 41 ms. Limits: the pages come from a single-threaded local
+server, which dominates the load time, and the rules are generated, not EasyList. A heavy real site
+with the real lists has not been measured.
