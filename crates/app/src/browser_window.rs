@@ -564,7 +564,8 @@ fn create_engine(
         .join("WebView2");
 
     let (tx, rx) = mpsc::unbounded();
-    let engine = EngineHost::new(&user_data_dir, handle, tx).context("creating EngineHost")?;
+    let engine = EngineHost::new(&user_data_dir, handle, tx, &browser_arguments())
+        .context("creating EngineHost")?;
     Ok((engine, rx))
 }
 
@@ -578,15 +579,16 @@ macro_rules! select_tab_actions {
 }
 
 impl Render for BrowserWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = cx.palette().clone();
         crate::perf::first_frame();
+        let frame_started = Instant::now();
         if let Some(started) = self.switch_started.take() {
             crate::perf::log("tab_switch_frame", started.elapsed());
         }
         let view = cx.entity();
 
-        let tab_strip = self.tab_strip(cx);
+        let tab_strip = self.tab_strip(window, cx);
 
         let active = self.state.active_tab();
         let toolbar = Toolbar {
@@ -642,7 +644,7 @@ impl Render for BrowserWindow {
                         page.set_bounds(rect);
                     }
                 },
-                |_, _, _, _| {},
+                move |_, _, _, _| crate::perf::frame(frame_started.elapsed()),
             )
             .flex_1()
             .w_full()
@@ -815,6 +817,15 @@ fn message_page(
     page.into_any_element()
 }
 
+/// Extra Chromium command-line switches for the engine. None are shipped (plan/notes/perf.md); a
+/// scripted run can try some with `VBROWSER_BROWSER_ARGS`.
+fn browser_arguments() -> String {
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    if let Some(args) = crate::test_hook::browser_arguments() {
+        return args;
+    }
+    String::new()
+}
 #[cfg(test)]
 mod tests {
     use super::*;

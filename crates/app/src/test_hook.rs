@@ -128,3 +128,10 @@ fn setting(name: &str) -> Option<u64> {
         .find(|(key, _)| key.trim() == name)
         .and_then(|(_, value)| value.trim().parse().ok())
 }
+
+/// `VBROWSER_BROWSER_ARGS`: switches to try on the engine, to measure what they do.
+pub fn browser_arguments() -> Option<String> {
+    std::env::var("VBROWSER_BROWSER_ARGS")
+        .ok()
+        .filter(|a| !a.is_empty())
+}

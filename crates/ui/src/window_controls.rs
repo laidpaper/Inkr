@@ -30,6 +30,9 @@ const HIT_BOX: f32 = 20.0;
 const GAP: f32 = 2.0;
 const PADDING_X: f32 = 12.0;
 
+/// Width of the three circles with their gaps and padding.
+pub const WIDTH: f32 = 3.0 * HIT_BOX + 2.0 * GAP + 2.0 * PADDING_X;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Close,

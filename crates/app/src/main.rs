@@ -51,11 +51,13 @@ fn main() {
     Application::new()
         .with_assets(vbrowser_ui::icons::Assets)
         .run(|cx: &mut App| {
+            perf::stage("platform_ready");
             gpui_component::init(cx);
             vbrowser_ui::fonts::load(cx);
             vbrowser_ui::theme::init(cx);
             vbrowser_ui::find_bar::init(cx);
             keymap::bind(cx);
+            perf::stage("components_ready");
             app_windows::quit_when_last_closes(cx);
             #[cfg(any(debug_assertions, feature = "test-hook"))]
             test_hook::start(cx);
@@ -65,6 +67,7 @@ fn main() {
                 cx.quit();
                 return;
             }
+            perf::stage("window_opened");
             cx.activate(true);
         });
 }

@@ -6,6 +6,7 @@ pub mod find_bar;
 pub mod fonts;
 pub mod icons;
 pub mod omnibox;
+pub mod tab_layout;
 pub mod tab_strip;
 pub mod theme;
 pub mod toolbar;

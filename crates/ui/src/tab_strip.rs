@@ -11,8 +11,9 @@ use vbrowser_core::TabId;
 
 use crate::{
     icons::Icon,
+    tab_layout,
     theme::{metrics, type_scale, Palette, PaletteExt as _},
-    window_controls::{Side, WindowControls, SIDE},
+    window_controls::{Side, WindowControls, SIDE, WIDTH as WINDOW_CONTROLS_WIDTH},
 };
 
 /// Height in logical px of the top band reserved for resizing the window (GPUI's own top resize
@@ -92,21 +93,37 @@ impl TabStrip {
 }
 
 impl RenderOnce for TabStrip {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
         let quiet = |tab: &TabItem| !tab.active && self.hovered != Some(tab.id);
 
-        // One child per tab, so that scrolling to a tab is scrolling to its child.
-        let children: Vec<AnyElement> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab)| {
-                // A hairline between two neighbours that are neither active nor hovered.
-                let separator = quiet(tab) && self.tabs.get(index + 1).is_some_and(quiet);
-                tab_element(tab, index, separator, &p, &self.callbacks).into_any_element()
-            })
-            .collect();
+        // Only the tabs on screen are built (a window of 200 tabs would otherwise cost 200 tabs
+        // of elements every frame); empty spacers stand in for the rest, so scrolling works.
+        let available = tabs_available(window.viewport_size().width.into());
+        let pinned: Vec<bool> = self.tabs.iter().map(|t| t.pinned).collect();
+        let layout = tab_layout::layout(&pinned, available);
+        let scroll_left = -f32::from(self.scroll.offset().x);
+        let range = layout.visible(scroll_left, available, 2);
+        let spacer = |width: f32| div().flex_none().w(px(width)).h_full().into_any_element();
+
+        let mut children: Vec<AnyElement> = Vec::with_capacity(range.len() + 2);
+        if let Some(first) = range.clone().next() {
+            children.push(spacer(layout.starts[first]));
+        }
+        for index in range.clone() {
+            let tab = &self.tabs[index];
+            // A hairline between two neighbours that are neither active nor hovered.
+            let separator = quiet(tab) && self.tabs.get(index + 1).is_some_and(quiet);
+            let width = layout.widths[index];
+            children.push(
+                tab_element(tab, index, width, separator, &p, &self.callbacks).into_any_element(),
+            );
+        }
+        if let Some(last) = range.clone().next_back() {
+            children.push(spacer(
+                layout.total - layout.starts[last] - layout.widths[last],
+            ));
+        }
 
         let on_new = self.callbacks.new_tab.clone();
         let new_tab = div()
@@ -296,6 +313,7 @@ fn close_button(
 fn tab_element(
     tab: &TabItem,
     index: usize,
+    width: f32,
     separator: bool,
     p: &Palette,
     callbacks: &TabStripCallbacks,
@@ -392,9 +410,8 @@ fn tab_element(
         })
         .child(tab.title.clone());
 
-    base.flex_shrink()
-        .w(px(metrics::TAB_MAX_WIDTH))
-        .min_w(px(metrics::TAB_MIN_WIDTH))
+    base.flex_none()
+        .w(px(width))
         .pl(px(12.))
         .pr(px(8.))
         .child(
@@ -409,4 +426,12 @@ fn tab_element(
         .child(title)
         .children(speaker(tab, p, callbacks.toggle_mute.clone()))
         .child(close_button(tab, p, &group, callbacks.close.clone()))
+}
+
+/// The width the tabs may use before the strip scrolls, given the window's width: what is left of
+/// the strip after the window controls, its padding, the room kept for dragging the window and the
+/// new-tab button.
+pub fn tabs_available(window_width: f32) -> f32 {
+    let new_tab_button = 6.0 + metrics::NEW_TAB_BUTTON;
+    (window_width - WINDOW_CONTROLS_WIDTH - 8.0 - metrics::DRAG_RESERVE - new_tab_button).max(0.0)
 }

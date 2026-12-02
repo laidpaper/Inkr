@@ -47,3 +47,47 @@ pub fn page_load(elapsed: Duration) {
         elapsed,
     );
 }
+
+/// A named point on the way to the first frame, to see where startup goes.
+pub fn stage(name: &str) {
+    log(&format!("startup_{name}"), since_start());
+}
+
+/// Frame cost, summarised: how many frames, their mean and worst time, logged every two seconds
+/// while frames keep coming. A frame is measured from the start of `render` to the paint of the
+/// content area, the last element of the window, so it covers building, layout and painting the
+/// tab strip and toolbar.
+pub fn frame(elapsed: Duration) {
+    use std::sync::Mutex;
+    struct Stats {
+        frames: u32,
+        total: Duration,
+        worst: Duration,
+        since: Option<Instant>,
+    }
+    static STATS: Mutex<Stats> = Mutex::new(Stats {
+        frames: 0,
+        total: Duration::ZERO,
+        worst: Duration::ZERO,
+        since: None,
+    });
+    let Ok(mut stats) = STATS.lock() else {
+        return;
+    };
+    let since = *stats.since.get_or_insert_with(Instant::now);
+    stats.frames += 1;
+    stats.total += elapsed;
+    stats.worst = stats.worst.max(elapsed);
+    if since.elapsed() >= Duration::from_secs(2) {
+        tracing::info!(
+            "perf frame_stats frames={} mean_ms={:.2} worst_ms={:.2}",
+            stats.frames,
+            stats.total.as_secs_f64() * 1000.0 / f64::from(stats.frames),
+            stats.worst.as_secs_f64() * 1000.0
+        );
+        stats.frames = 0;
+        stats.total = Duration::ZERO;
+        stats.worst = Duration::ZERO;
+        stats.since = Some(Instant::now());
+    }
+}

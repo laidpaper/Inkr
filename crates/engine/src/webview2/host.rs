@@ -54,6 +54,7 @@ impl EngineHost {
         user_data_dir: &Path,
         parent: RawWindowHandle,
         sender: UnboundedSender<TabEvent>,
+        browser_arguments: &str,
     ) -> Result<Self, EngineError> {
         init_com()?;
         let parent = hwnd_from_raw(parent)?;
@@ -65,7 +66,7 @@ impl EngineHost {
             env: EnvState::Creating(Vec::new()),
             created: std::time::Instant::now(),
         }));
-        create_environment(user_data_dir, Rc::downgrade(&inner))?;
+        create_environment(user_data_dir, browser_arguments, Rc::downgrade(&inner))?;
         Ok(Self { inner })
     }
 
@@ -125,10 +126,15 @@ impl EngineHost {
 
 fn create_environment(
     user_data_dir: &Path,
+    browser_arguments: &str,
     weak: Weak<RefCell<HostInner>>,
 ) -> Result<(), EngineError> {
     let data_dir = hstring(&user_data_dir.to_string_lossy());
     let options = CoreWebView2EnvironmentOptions::default();
+    if !browser_arguments.is_empty() {
+        // SAFETY: nothing else holds the options yet; they are only read by WebView2 after this.
+        unsafe { options.set_additional_browser_arguments(browser_arguments.to_owned()) };
+    }
 
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
         move |error_code, environment| {

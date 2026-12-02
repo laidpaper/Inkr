@@ -77,3 +77,66 @@ pages), measured 60 s after the last tab opened.
 - Policy values live in `core::LifecyclePolicy::default()` for now; settings come in P8. Scripted
   runs shorten them with `VBROWSER_LIFECYCLE=tick=1,suspend=4,discard=14,max=10` (debug / test-hook
   builds only).
+
+## Startup (P4.4)
+Release build, warm disk cache, `scripts/perf-run.ps1`, three runs: 440–447 ms from `main` to the
+first frame (budget 300 ms). Where it goes (stage lines in the log):
+
+| Stage | At |
+|---|---|
+| `main` starts | 0 ms |
+| GPUI platform ready (`Application::new()`: Direct3D 11 device on the NVIDIA GPU, DirectWrite) | ≈ 400 ms |
+| fonts, theme, components, keymap | +5 ms |
+| window opened, `BrowserWindow::new` (starts the WebView2 environment), first frame | +35–45 ms |
+
+- **About 90 % of startup is inside GPUI before our first line runs**, mostly creating the Direct3D
+  device (≈ 330 ms in the debug log: GPUI probes the first adapter, then creates the device) and
+  DirectWrite (≈ 70 ms). Our own part is ≈ 40 ms. There is no switch for it in GPUI 0.2.2.
+  **The 300 ms budget is not met; the gap is GPUI's platform init.** Follow-ups in the backlog
+  (patch or fork GPUI's device creation; test another adapter; measure a cold start after a
+  reboot, which will be slower).
+- The WebView2 environment is created asynchronously from `BrowserWindow::new`
+  (`env_ready` returns after 3 ms; the browser process starts in the background); the first
+  controller is ready ≈ 240 ms after the first frame, the first (local) page loads in ≈ 130 ms.
+  Starting the environment before `Application::new()` would overlap it with GPUI's 400 ms; not done
+  (see backlog).
+- Nothing reads the disk before the first frame except `create_dir_all` of the profile folder
+  (fonts are embedded; no settings or session exist yet). Revisit with P5.
+- Release binary: 12.3 MB (12,336,128 B at 4.1), `opt-level = 3` kept; size is not a problem.
+
+## Engine flags (P4.5)
+Ten live tabs, lifecycle off (`VBROWSER_LIFECYCLE=suspend=100000,discard=100000,max=1000`),
+40 s settle, release build, 15 engine processes each time:
+
+| Extra browser arguments | Engine working set | Renderers' working set |
+|---|---|---|
+| none | 860.5 MB | 581.6 MB |
+| `--disable-background-networking` | 864.7 MB | 584.3 MB |
+| `--renderer-process-limit=4` (reached the engine; still 10 renderers) | 856.2 MB | 577.9 MB |
+| none, repeated | 866.5 MB | 587.0 MB |
+
+**No flag changes anything beyond the ±5 MB noise, so none is shipped.** Process-per-site was not
+tried: it would share a renderer between same-site tabs, so one crash would take several tabs down.
+`put_IsStatusBarEnabled(false)` is set (the page's link-hover bubble is off until the app draws its
+own; backlog). `AreDefaultScriptDialogsEnabled` stays on.
+
+## UI frame cost (P4.6)
+`scripts/ui-perf.ps1`: N tabs without pages, about 20 s of tab switches and wheel scrolling over the
+strip, frame = start of `render` to the paint of the content area (building, layout and painting
+the strip and toolbar), release build:
+
+| Tabs | Before (all built every frame) | After (only visible tabs built) |
+|---|---|---|
+| 1 | 0.50 ms mean, 1.6 worst | 0.49 / 1.8 |
+| 50 | 2.11 / 3.5 | 1.09 / 2.2 |
+| 200 | **7.45 / 11.8** | **1.13 / 2.3** |
+| 500 | 18.3 / 27.0 | 1.19 / 2.0 |
+
+- Frame cost grew by ≈ 37 µs per tab; at 200 tabs it was at the 8 ms budget and its worst frames
+  over it. The strip now lays tabs out with fixed widths (`ui::tab_layout`, unit-tested) and builds
+  only those in view plus two on each side, with empty spacers for the rest; scrolling to the
+  active tab uses the same arithmetic instead of GPUI's child bounds.
+- Favicons: decoded once into an `Arc<gpui::Image>` per tab, which GPUI caches by image; the strip
+  only clones the `Arc`. The frame numbers above have no favicons (the tabs have no pages), so this
+  is by construction rather than measured.
+- `SetBounds` is skipped when the rectangle is the same as the last one (since P2).

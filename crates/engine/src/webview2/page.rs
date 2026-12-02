@@ -443,6 +443,12 @@ fn on_controller_ready(controller: ICoreWebView2Controller, weak: &Weak<RefCell<
         // SAFETY: live interface on its creating thread.
         unsafe { ready.controller.SetIsVisible(false)? };
         set_memory_level(&ready.webview, true);
+        // The status bubble that shows a hovered link is switched off: the app will draw its own
+        // (backlog), outside the page. Script dialogs stay on (the default).
+        // SAFETY: live interface on its creating thread.
+        if let Ok(settings) = unsafe { ready.webview.Settings() } {
+            let _ = unsafe { settings.SetIsStatusBarEnabled(false) };
+        }
         handlers::register(
             &ready.controller,
             &ready.webview,

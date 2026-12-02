@@ -10,7 +10,8 @@ use vbrowser_core::{TabId, TabLifecycle};
 use vbrowser_engine::PageView as _;
 use vbrowser_ui::{
     context_menu::{Choose, ContextMenu, MenuItem},
-    tab_strip::{TabItem, TabStrip, TabStripCallbacks},
+    tab_layout,
+    tab_strip::{tabs_available, TabItem, TabStrip, TabStripCallbacks},
 };
 
 use super::{tab_title, BrowserWindow};
@@ -29,7 +30,7 @@ enum TabCommand {
 }
 
 impl BrowserWindow {
-    pub(super) fn tab_strip(&mut self, cx: &mut Context<Self>) -> TabStrip {
+    pub(super) fn tab_strip(&mut self, window: &Window, cx: &mut Context<Self>) -> TabStrip {
         let items = self
             .state
             .tabs
@@ -57,7 +58,12 @@ impl BrowserWindow {
             .map(|index| (index, self.state.tabs.len()));
         if shown != self.scrolled_to {
             if let Some((index, _)) = shown {
-                self.tab_scroll.scroll_to_item(index);
+                let pinned: Vec<bool> = self.state.tabs.iter().map(|t| t.pinned).collect();
+                let available = tabs_available(window.viewport_size().width.into());
+                let layout = tab_layout::layout(&pinned, available);
+                let left = -f32::from(self.tab_scroll.offset().x);
+                let wanted = layout.reveal(index, left, available);
+                self.tab_scroll.set_offset(point(px(-wanted), px(0.)));
             }
             self.scrolled_to = shown;
         }

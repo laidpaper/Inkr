@@ -12,6 +12,8 @@ param(
   [int]$SettleSeconds = 20,
   [int]$MinFreeMB = 1200,
   [string]$Label = "",
+  # Keep the app idle this long after the run, printing memory every five minutes.
+  [int]$IdleMinutes = 0,
   [switch]$NoRecord
 )
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -79,6 +81,18 @@ try {
   Start-Sleep -Seconds $SettleSeconds
   $snapshot = Get-MemorySnapshot $app.Id
 
+  if ($IdleMinutes -gt 0) {
+    "== idle for $IdleMinutes minutes, memory every 5 (tab $opened open, one in front)"
+    $until = (Get-Date).AddMinutes($IdleMinutes)
+    while ((Get-Date) -lt $until) {
+      Start-Sleep -Seconds 300
+      $now = Get-MemorySnapshot $app.Id
+      $eng = @($now | Where-Object Group -eq "engine"); $renderers = @($eng | Where-Object Kind -eq "renderer")
+      "  {0}  engine working set {1,7:N0} MB  private {2,7:N0} MB  ({3} renderers, {4} processes)" -f (Get-Date -Format "HH:mm"),
+        ($eng | Measure-Object WorkingSetMB -Sum).Sum, ($eng | Measure-Object PrivateMB -Sum).Sum, $renderers.Count, $eng.Count
+    }
+    $snapshot = Get-MemorySnapshot $app.Id
+  }
   # Tab switches: a few, front to back.
   foreach ($i in 1..6) { Send-Key "ctrl-tab"; Start-Sleep -Milliseconds 700 }
   Send-Key "ctrl-1"; Start-Sleep -Milliseconds 700

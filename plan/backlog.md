@@ -30,3 +30,13 @@ starting it.
 - Code signing.
 - macOS/Linux backends (wry or per-OS) behind `PageView`.
 - Composition hosting (ADR-004 option 4).
+
+## Performance follow-ups (from P4)
+- **Startup: GPUI platform init is ≈ 400 ms of a 440 ms start** (Direct3D device + DirectWrite,
+  `Application::new()`), over the 300 ms budget. Options: vendor/patch GPUI's device creation, try
+  another adapter, create the device on a thread while the rest of `main` runs; re-measure a cold
+  start after a reboot.
+- Start the WebView2 environment before `Application::new()` so the browser process launches while
+  GPUI initialises (saves up to ≈ 240 ms until the first page can load).
+- "Keep this tab alive" mark (exempt from suspend/discard), and a setting for the lifecycle policy.
+- Discarded tabs lose scroll position and history; keep them when session restore exists (P5).

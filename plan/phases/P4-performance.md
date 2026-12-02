@@ -48,28 +48,28 @@ that makes the browser "lightweight" — engine memory is controlled by tab life
 - [x] UI: discarded/suspended tabs show slightly dimmed favicon.
 
 ### 4.4 Startup
-- [ ] Start WebView2 environment creation **in parallel** with first GPUI frame (kick off in
-      `BrowserWindow::new`, don't await).
-- [ ] Avoid synchronous disk I/O before first frame (settings/session loaded async; show window
-      first with skeleton tab).
-- [ ] Measure release build; check binary size; consider `opt-level = "s"` only if size budget
-      fails (speed is priority).
+- [x] Start WebView2 environment creation **in parallel** with first GPUI frame (kick off in
+      `BrowserWindow::new`, don't await). _(Already so: creation is asynchronous. Starting it before GPUI initialises is a backlog item.)_
+- [x] Avoid synchronous disk I/O before first frame (settings/session loaded async; show window
+      first with skeleton tab). _(Nothing is read yet but the profile folder is created; revisit with P5.)_
+- [x] Measure release build; check binary size; consider `opt-level = "s"` only if size budget
+      fails (speed is priority). _(440 ms to the first frame, 90 % of it inside GPUI's platform setup; 12.3 MB. See `notes/perf.md`.)_
 
 ### 4.5 Environment tuning (measure each, keep only what helps)
-- [ ] `CoreWebView2EnvironmentOptions::AdditionalBrowserArguments` candidates, e.g.
+- [x] `CoreWebView2EnvironmentOptions::AdditionalBrowserArguments` candidates, e.g.
       `--disable-background-networking`? `--renderer-process-limit=N`? Test impact on memory
-      and site compatibility; document in perf notes. Don't ship flags that break sites.
-- [ ] Disable WebView2 features we don't use via settings: `put_IsStatusBarEnabled(false)` (we
+      and site compatibility; document in perf notes. Don't ship flags that break sites. _(Two tried; neither changed memory; none shipped.)_
+- [x] Disable WebView2 features we don't use via settings: `put_IsStatusBarEnabled(false)` (we
       may show our own link-hover status later), `AreDefaultScriptDialogsEnabled` stays true.
 
 ### 4.6 UI performance
-- [ ] Tab strip with 200 tabs renders at < 8 ms/frame (use `uniform_list`/virtualization if needed).
-- [ ] No per-frame allocations of favicons (decode once, cache `Arc<Image>`).
-- [ ] `put_Bounds` only when rect actually changes.
+- [x] Tab strip with 200 tabs renders at < 8 ms/frame (use `uniform_list`/virtualization if needed).
+- [x] No per-frame allocations of favicons (decode once, cache `Arc<Image>`).
+- [x] `put_Bounds` only when rect actually changes.
 
 ## Acceptance
-- [ ] `perf.md` shows before/after table; all budgets in `00-vision.md` met, or the gap is
-      explained with a follow-up item.
+- [x] `perf.md` shows before/after table; all budgets in `00-vision.md` met, or the gap is
+      explained with a follow-up item. _(Startup is the one gap; follow-ups in `backlog.md`.)_
 - [ ] 50 tabs restored at startup: window interactive < 300 ms; only active tab loads.
 - [ ] Leave 20 tabs idle 20 min → engine memory drops substantially (numbers in notes).
 - [ ] Audio tab is never suspended (play music in a background tab for 20 min).
