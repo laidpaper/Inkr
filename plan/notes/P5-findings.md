@@ -22,3 +22,24 @@
 - Bookmarks: positions are 0..n without gaps per parent; moving works on in-memory orders (a first
   version that parked the node at the top level corrupted a move within the top level: caught by
   thinking it through before the test existed, and covered by the move tests).
+
+## 5.3 History
+- **Internal pages** are tabs whose address starts with `inkr://` (`core::internal`): they have no
+  WebView2 page (`reconcile_pages` skips them and closes the page of a tab that navigates to one),
+  GPUI draws them in the content area (no airspace problem), and the lifecycle planner leaves them
+  alone. Navigating from one to a web address creates the page with that address as its first
+  navigation. Ctrl+H switches to the history tab if one exists, else opens one next to the active
+  tab. An unknown `inkr://…` address shows a "No such page" message instead of going to the web.
+- A visit is recorded when a page finishes loading successfully, if its address is `http(s)` or
+  `file` (`is_recordable`); the title is updated when it changes. The transition is always "link"
+  for now. Reloads count as visits.
+- The history page is a list of up to 500 rows under a heading per local day. The local offset comes
+  from the `time` crate (`data::local_offset_secs`), the day arithmetic is in `core::datefmt`. The
+  list is virtualized (`uniform_list`); **rows must be `w_full()`**: inside a `uniform_list` an item
+  is as wide as its content otherwise, so hover and clicks missed most of the row.
+- Opening the database happens on its own thread (no disk wait before the first frame) and a
+  corrupt file is moved aside and replaced; a database from a newer version is left alone and the
+  run uses memory (see `storage::db`).
+- **Scripted runs use a profile folder of their own** (`INKR_PROFILE_DIR`, debug / `test-hook`
+  builds), so they never touch the user's history, bookmarks or saved session. Every script sets it.
+- `dump` (test hook) writes the window's tabs and the database's counts to the log.

@@ -58,6 +58,7 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::DevTools => Box::new(a::OpenDevTools),
         K::Print => Box::new(a::Print),
         K::ViewSource => Box::new(a::ViewSource),
+        K::History => Box::new(a::OpenHistory),
         K::Fullscreen => Box::new(a::ToggleFullscreen),
         K::NewWindow => Box::new(a::NewWindow),
         K::SelectTab(_) => return None,

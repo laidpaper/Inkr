@@ -53,7 +53,10 @@ Set-Content -Path $commands -Value $null -Encoding ascii
 $env:INKR_TEST_COMMANDS = $commands
 $env:INKR_THEME = "light"
 $env:RUST_LOG = "info,inkr_engine=info"
+# Scripted runs keep their own data (history, session, ...) apart from the user's.
+$env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $script:app = Start-Process $exe -PassThru
+$env:INKR_PROFILE_DIR = $null
 $env:INKR_TEST_COMMANDS = $null
 $script:commands = $commands
 

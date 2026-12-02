@@ -3,7 +3,7 @@
 
 use std::{
     future::Future,
-    path::Path,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         mpsc::{self, Sender},
@@ -47,6 +47,74 @@ pub struct Storage {
     inner: Arc<Inner>,
 }
 
+enum Source {
+    File(PathBuf),
+    Memory,
+}
+
+fn configure(conn: &mut Connection) -> Result<()> {
+    conn.pragma_update(None, "foreign_keys", true)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    schema::migrate(conn)
+}
+
+fn open_file(path: &Path) -> Result<Connection> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut conn = Connection::open(path)?;
+    // WAL keeps readers and the writer out of each other's way and makes small commits cheap.
+    conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    configure(&mut conn)?;
+    Ok(conn)
+}
+
+fn open_memory() -> Option<Connection> {
+    let mut conn = Connection::open_in_memory().ok()?;
+    configure(&mut conn).ok()?;
+    Some(conn)
+}
+
+/// Moves a database that cannot be used out of the way, with its journal files.
+fn move_aside(path: &Path) {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".corrupt-{stamp}"));
+    match std::fs::rename(path, path.with_file_name(name)) {
+        Ok(()) => tracing::warn!(path = %path.display(), "moved an unreadable database aside"),
+        Err(e) => tracing::error!(error = %e, "could not move the unreadable database aside"),
+    }
+    for suffix in ["-wal", "-shm"] {
+        let mut journal = path.as_os_str().to_owned();
+        journal.push(suffix);
+        let _ = std::fs::remove_file(journal);
+    }
+}
+
+fn open_connection(source: &Source) -> Option<Connection> {
+    let Source::File(path) = source else {
+        return open_memory();
+    };
+    match open_file(path) {
+        Ok(conn) => Some(conn),
+        Err(e @ StorageError::TooNew { .. }) => {
+            tracing::warn!(error = %e, "using a database in memory for this run");
+            open_memory()
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "the database could not be opened; starting a new one");
+            move_aside(path);
+            open_file(path)
+                .map_err(|e| tracing::error!(error = %e, "a new database could not be made either"))
+                .ok()
+                .or_else(open_memory)
+        }
+    }
+}
+
 /// The answer to a job, as a future. The job is already queued when this is returned.
 pub struct Reply<T>(oneshot::Receiver<Result<T>>);
 
@@ -64,44 +132,40 @@ impl<T> Future for Reply<T> {
 }
 
 impl Storage {
-    /// Opens (creating if need be) the database file at `path` and brings it up to date.
-    pub fn open(path: &Path) -> Result<Self> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let conn = Connection::open(path)?;
-        // WAL keeps readers and the writer out of each other's way and makes small commits cheap.
-        conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Self::start(conn)
+    /// Starts the database thread for the file at `path`. Nothing waits for the disk: the thread
+    /// opens (creating if need be), migrates and then serves jobs, which queue up until it is
+    /// ready. A file that cannot be read is moved aside (`inkr.db.corrupt-<time>`) and replaced;
+    /// one written by a newer version is left alone and this run uses a database in memory.
+    pub fn open(path: &Path) -> Self {
+        Self::spawn(Source::File(path.to_owned()))
     }
 
-    /// A database that lives only as long as the program (tests, and the fallback when the file
-    /// cannot be opened).
-    pub fn open_in_memory() -> Result<Self> {
-        Self::start(Connection::open_in_memory()?)
+    /// A database that lives only as long as the program (tests).
+    pub fn open_in_memory() -> Self {
+        Self::spawn(Source::Memory)
     }
 
-    fn start(mut conn: Connection) -> Result<Self> {
-        conn.pragma_update(None, "foreign_keys", true)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        schema::migrate(&mut conn)?;
-
+    fn spawn(source: Source) -> Self {
         let (sender, receiver) = mpsc::channel::<Message>();
         let thread = std::thread::Builder::new()
             .name("storage".into())
             .spawn(move || {
+                let Some(mut conn) = open_connection(&source) else {
+                    return;
+                };
                 while let Ok(Message::Job(job)) = receiver.recv() {
                     job(&mut conn);
                 }
                 tracing::debug!("storage thread ends");
-            })?;
-        Ok(Self {
+            })
+            .map_err(|e| tracing::error!(error = %e, "could not start the storage thread"))
+            .ok();
+        Self {
             inner: Arc::new(Inner {
                 sender,
-                thread: Mutex::new(Some(thread)),
+                thread: Mutex::new(thread),
             }),
-        })
+        }
     }
 
     /// Queues `job` and returns its result as a future.
@@ -161,7 +225,7 @@ mod tests {
 
     #[test]
     fn jobs_run_in_order_on_another_thread_and_answer() {
-        let storage = Storage::open_in_memory().expect("open");
+        let storage = Storage::open_in_memory();
         let caller = std::thread::current().id();
         let worker = storage
             .call_blocking(|_| Ok(std::thread::current().id()))
@@ -179,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_reply_can_be_awaited_without_blocking_the_asker() {
-        let storage = Storage::open_in_memory().expect("open");
+        let storage = Storage::open_in_memory();
         let reply = storage.call(|conn| {
             kv_set(conn, "a", "b")?;
             kv_get(conn, "a")
@@ -199,7 +263,7 @@ mod tests {
 
     #[test]
     fn an_error_in_a_job_comes_back_and_the_thread_carries_on() {
-        let storage = Storage::open_in_memory().expect("open");
+        let storage = Storage::open_in_memory();
         let bad = storage.call_blocking(|conn| {
             conn.execute("INSERT INTO nope VALUES (1)", [])?;
             Ok(())
@@ -218,14 +282,14 @@ mod tests {
     fn data_survives_closing_and_reopening_the_file() {
         let path = temp_file("reopen");
         {
-            let storage = Storage::open(&path).expect("open");
+            let storage = Storage::open(&path);
             storage.run(|conn| kv_set(conn, "session", "{\"tabs\":3}"));
             storage.run(|conn| {
                 record_visit(conn, "https://a.test/", Some("A"), 1, "link").map(|_| ())
             });
             // Dropping the last handle waits for the queue to finish.
         }
-        let storage = Storage::open(&path).expect("reopen");
+        let storage = Storage::open(&path);
         let session = storage
             .call_blocking(|conn| kv_get(conn, "session"))
             .expect("get");
@@ -240,7 +304,7 @@ mod tests {
 
     #[test]
     fn clones_share_one_thread_which_ends_with_the_last() {
-        let storage = Storage::open_in_memory().expect("open");
+        let storage = Storage::open_in_memory();
         let other = storage.clone();
         storage.run(|conn| kv_set(conn, "k", "v"));
         drop(storage);
@@ -254,11 +318,72 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_is_not_a_database_is_an_error_not_a_panic() {
+    fn a_file_that_is_not_a_database_is_moved_aside_and_replaced() {
         let path = temp_file("garbage");
-        std::fs::create_dir_all(path.parent().expect("dir")).expect("mkdir");
+        let dir = path.parent().expect("dir").to_owned();
+        std::fs::create_dir_all(&dir).expect("mkdir");
         std::fs::write(&path, b"this is not an sqlite file at all, just some text").expect("write");
-        assert!(Storage::open(&path).is_err());
-        let _ = std::fs::remove_dir_all(path.parent().and_then(Path::parent).expect("dir"));
+        let storage = Storage::open(&path);
+        storage.run(|conn| kv_set(conn, "k", "v"));
+        assert_eq!(
+            storage
+                .call_blocking(|conn| kv_get(conn, "k"))
+                .expect("get")
+                .as_deref(),
+            Some("v"),
+            "a fresh database works"
+        );
+        drop(storage);
+        let moved: Vec<_> = std::fs::read_dir(&dir)
+            .expect("dir")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt-"))
+            .collect();
+        assert_eq!(moved.len(), 1, "the broken file is kept for a look");
+        // And what was written to the new file is there on the next start.
+        let storage = Storage::open(&path);
+        assert_eq!(
+            storage
+                .call_blocking(|conn| kv_get(conn, "k"))
+                .expect("get")
+                .as_deref(),
+            Some("v")
+        );
+        drop(storage);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("root"));
+    }
+
+    #[test]
+    fn a_database_from_a_newer_version_is_left_untouched() {
+        let path = temp_file("newer");
+        let dir = path.parent().expect("dir").to_owned();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        {
+            let conn = Connection::open(&path).expect("create");
+            conn.pragma_update(None, "user_version", crate::schema::SCHEMA_VERSION + 5)
+                .expect("version");
+            conn.execute("CREATE TABLE future (x)", []).expect("table");
+        }
+        let storage = Storage::open(&path);
+        // This run works (in memory) ...
+        storage.run(|conn| kv_set(conn, "k", "v"));
+        assert_eq!(
+            storage
+                .call_blocking(|conn| kv_get(conn, "k"))
+                .expect("get")
+                .as_deref(),
+            Some("v")
+        );
+        drop(storage);
+        // ... and the file is exactly as it was: not renamed, not migrated.
+        let conn = Connection::open(&path).expect("reopen");
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .expect("version");
+        assert_eq!(version, crate::schema::SCHEMA_VERSION + 5);
+        let others = std::fs::read_dir(&dir).expect("dir").count();
+        assert!(others <= 3, "no corrupt copy was made ({others} entries)");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("root"));
     }
 }

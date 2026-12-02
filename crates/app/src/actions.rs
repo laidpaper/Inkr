@@ -27,6 +27,7 @@ gpui::actions!(
         ZoomOut,
         ZoomReset,
         Find,
+        OpenHistory,
         OpenDevTools,
         Print,
         ViewSource,

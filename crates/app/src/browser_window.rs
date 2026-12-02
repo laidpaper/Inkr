@@ -7,13 +7,16 @@ use gpui::{
     Subscription, Window,
 };
 use inkr_core::{
+    internal_page, is_internal_url,
     url_input::{resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
-    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, LifecyclePolicy,
-    RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, DEFAULT_ZOOM, NEW_TAB_URL,
+    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, InternalPage,
+    LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, DEFAULT_ZOOM,
+    NEW_TAB_URL,
 };
 use inkr_engine::{EngineHost, PageHandle, PageView as _};
 use inkr_ui::{
     find_bar::FindBar,
+    history_page::HistoryPage,
     omnibox::{Omnibox, OmniboxEvent},
     tab_strip::Callback,
     theme::{self, type_scale, PaletteExt as _},
@@ -25,6 +28,7 @@ use crate::{actions::*, app_windows, keymap};
 
 mod find;
 mod fullscreen;
+mod history;
 mod lifecycle;
 
 pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
@@ -44,6 +48,9 @@ pub struct BrowserWindow {
     error: Option<SharedString>,
     omnibox: Entity<Omnibox>,
     find_bar: Entity<FindBar>,
+    history_page: Entity<HistoryPage>,
+    /// What the history page is searching for.
+    history_query: String,
     /// The tab the find bar is searching; the bar is shown while this is set.
     finding: Option<TabId>,
     /// When the last search was started (see `find.rs`).
@@ -71,6 +78,7 @@ impl BrowserWindow {
 
         let omnibox = cx.new(|cx| Omnibox::new(window, cx));
         let find_bar = cx.new(|cx| FindBar::new(window, cx));
+        let history_page = cx.new(|cx| HistoryPage::new(window, cx));
         let focus_handle = cx.focus_handle();
 
         let mut state = BrowserState::new();
@@ -104,6 +112,7 @@ impl BrowserWindow {
         let subscriptions = vec![
             cx.subscribe_in(&omnibox, window, Self::on_omnibox_event),
             cx.subscribe_in(&find_bar, window, Self::on_find_event),
+            cx.subscribe_in(&history_page, window, Self::on_history_event),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
             // The window-control circles turn grey while the window is in the background.
             cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -138,6 +147,8 @@ impl BrowserWindow {
             error,
             omnibox,
             find_bar,
+            history_page,
+            history_query: String::new(),
             finding: None,
             searched_at: None,
             lifecycle_policy: crate::lifecycle_policy(),
@@ -168,7 +179,7 @@ impl BrowserWindow {
                 .state
                 .tabs
                 .iter()
-                .filter(|t| t.lifecycle != TabLifecycle::Discarded)
+                .filter(|t| t.lifecycle != TabLifecycle::Discarded && !t.is_internal())
             {
                 self.pages.entry(tab.id).or_insert_with(|| {
                     let url = (tab.url != NEW_TAB_URL).then(|| tab.url.clone());
@@ -186,7 +197,8 @@ impl BrowserWindow {
         }
         let state = &self.state;
         self.pages.retain(|id, page| {
-            let keep = state.tab(*id).is_some();
+            // An internal page has no web page behind it.
+            let keep = state.tab(*id).is_some_and(|t| !t.is_internal());
             if !keep {
                 page.close();
             }
@@ -305,6 +317,9 @@ impl BrowserWindow {
                         if let (Some(started), true) = (started, real_page) {
                             crate::perf::page_load(started.elapsed());
                         }
+                        if real_page {
+                            self.record_visit(tab, cx);
+                        }
                     }
                     _ => {}
                 }
@@ -322,6 +337,7 @@ impl BrowserWindow {
                     page.set_zoom(factor);
                 }
             }
+            EngineEvent::TitleChanged(title) => self.record_title(tab, &title, cx),
             EngineEvent::FindResult { active, total } if self.finding == Some(tab) => {
                 self.find_bar.update(cx, |bar, cx| {
                     bar.set_result(Some((active, total)), cx);
@@ -381,14 +397,64 @@ impl BrowserWindow {
     // ---- tab operations ---------------------------------------------------------------------
 
     fn navigate_active(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        let internal = is_internal_url(&url);
+        let had_page = self.active_page().is_some();
         if let Some(tab) = self.state.active.and_then(|id| self.state.tab_mut(id)) {
             tab.url.clone_from(&url);
-            tab.loading = true;
+            tab.loading = !internal;
+            // Whatever it showed before is not what it shows now.
+            tab.title.clear();
+            tab.can_go_back = false;
+            tab.can_go_forward = false;
         }
-        if let Some(page) = self.active_page() {
-            page.navigate(&url);
+        // Between a web page and an internal one the page is closed or created here; a tab that
+        // already has one is navigated.
+        self.reconcile_pages();
+        if !internal && had_page {
+            if let Some(page) = self.active_page() {
+                page.navigate(&url);
+            }
+        }
+        if internal {
+            self.after_internal_shown(window, cx);
         }
         self.sync_chrome(window, cx);
+    }
+
+    /// An internal page is in front: fill it with fresh data.
+    fn after_internal_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self
+            .state
+            .active_tab()
+            .and_then(|tab| internal_page(&tab.url));
+        match page {
+            Some(InternalPage::History) => self.refresh_history(window, cx),
+            Some(InternalPage::Bookmarks) | None => {}
+        }
+    }
+
+    /// Opens an internal page in a tab next to the active one, or switches to it if a tab already
+    /// shows it.
+    fn open_internal(&mut self, page: InternalPage, window: &mut Window, cx: &mut Context<Self>) {
+        let existing = self
+            .state
+            .tabs
+            .iter()
+            .find(|t| internal_page(&t.url) == Some(page))
+            .map(|t| t.id);
+        match existing {
+            Some(id) => {
+                self.state.activate(id);
+            }
+            None => {
+                let after = self.state.active;
+                let id = self.state.open_tab(page.url(), after);
+                if let Some(tab) = self.state.tab_mut(id) {
+                    tab.title = page.title().to_owned();
+                }
+            }
+        }
+        self.after_tab_change(window, cx);
     }
 
     /// Changes the active tab's zoom to `next(current)`.
@@ -432,6 +498,7 @@ impl BrowserWindow {
         self.reconcile_pages();
         self.fullscreen_follows_tab(window, cx);
         self.focus_active_page(window, cx);
+        self.after_internal_shown(window, cx);
         self.sync_chrome(window, cx);
     }
 
@@ -535,7 +602,9 @@ fn is_new_window_url_allowed(url: &str) -> bool {
 /// What to call a tab: its page title, "New tab" for the blank page (WebView2 reports the title
 /// "about:blank" there), or the URL while no title has arrived yet.
 fn tab_title(tab: &Tab) -> String {
-    if tab.url == NEW_TAB_URL {
+    if let Some(page) = internal_page(&tab.url) {
+        page.title().to_owned()
+    } else if tab.url == NEW_TAB_URL {
         "New tab".to_owned()
     } else if tab.title.is_empty() {
         tab.url.clone()
@@ -556,12 +625,8 @@ fn create_engine(
         .as_raw();
     tracing::info!(?handle, "got raw window handle");
 
-    let data_root = dirs::data_local_dir().context("no %LOCALAPPDATA%")?;
-    move_old_profile(&data_root);
-    let user_data_dir = data_root
-        .join("Inkr")
-        .join("Profiles")
-        .join("Default")
+    let user_data_dir = crate::data::profile_dir()
+        .context("no %LOCALAPPDATA%")?
         .join("WebView2");
 
     let (tx, rx) = mpsc::unbounded();
@@ -618,6 +683,23 @@ impl Render for BrowserWindow {
                 message,
                 None::<(&'static str, Callback)>,
             )
+        } else if let Some(tab) = active.filter(|t| t.is_internal()) {
+            // Pages of the browser itself are drawn by GPUI: there is no web page behind them.
+            match internal_page(&tab.url) {
+                Some(InternalPage::History) => self.history_page.clone().into_any_element(),
+                Some(InternalPage::Bookmarks) => message_page(
+                    &p,
+                    "Bookmarks",
+                    "The bookmark manager comes next.".into(),
+                    None::<(&'static str, Callback)>,
+                ),
+                None => message_page(
+                    &p,
+                    "No such page",
+                    format!("{} is not a page of Inkr.", tab.url).into(),
+                    None::<(&'static str, Callback)>,
+                ),
+            }
         } else if crashed {
             // The page is hidden while it is crashed, so GPUI may draw here too.
             message_page(
@@ -676,7 +758,16 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &LastTab, window, cx| {
                 this.switch_tab(window, cx, |s| s.activate_last());
             }))
-            .on_action(cx.listener(|this, _: &Reload, _, _| this.with_active_page(|p| p.reload())))
+            .on_action(cx.listener(|this, _: &Reload, window, cx| {
+                if this.state.active_tab().is_some_and(|t| t.is_internal()) {
+                    this.after_internal_shown(window, cx);
+                } else {
+                    this.with_active_page(|p| p.reload());
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenHistory, window, cx| {
+                this.open_internal(InternalPage::History, window, cx)
+            }))
             .on_action(
                 cx.listener(|this, _: &HardReload, _, _| {
                     this.with_active_page(|p| p.hard_reload())
@@ -827,63 +918,10 @@ fn browser_arguments() -> String {
     }
     String::new()
 }
-/// The app used to be called V-Browser and kept its data in `VBrowser`. The first run under the new
-/// name moves that folder (profile and logs) instead of leaving it behind.
-fn move_old_profile(data_root: &std::path::Path) {
-    let (old, new) = (data_root.join("VBrowser"), data_root.join("Inkr"));
-    if old.is_dir() && !new.exists() {
-        match std::fs::rename(&old, &new) {
-            Ok(()) => {
-                tracing::info!(from = %old.display(), to = %new.display(), "moved the old profile")
-            }
-            Err(e) => tracing::warn!(error = %e, "could not move the old profile folder"),
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A fresh directory under the system temp folder, removed at the end of the test.
-    struct TempDir(std::path::PathBuf);
-
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let path =
-                std::env::temp_dir().join(format!("inkr-test-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
-            std::fs::create_dir_all(&path).expect("temp dir");
-            Self(path)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn the_old_profile_folder_moves_once_and_never_over_a_new_one() {
-        let root = TempDir::new("profile");
-        let (old, new) = (root.0.join("VBrowser"), root.0.join("Inkr"));
-        std::fs::create_dir_all(old.join("Profiles")).expect("old");
-        std::fs::write(old.join("Profiles").join("marker"), b"1").expect("marker");
-
-        move_old_profile(&root.0);
-        assert!(!old.exists() && new.join("Profiles").join("marker").is_file());
-
-        // An old folder that turns up later is left alone: the new one is the real one.
-        std::fs::create_dir_all(&old).expect("old again");
-        move_old_profile(&root.0);
-        assert!(old.is_dir() && new.is_dir());
-
-        // Nothing to move: no error.
-        let empty = TempDir::new("empty");
-        move_old_profile(&empty.0);
-        assert!(!empty.0.join("Inkr").exists());
-    }
 
     #[test]
     fn new_window_urls_are_limited_to_web_pages() {

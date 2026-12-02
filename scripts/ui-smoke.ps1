@@ -36,7 +36,10 @@ public class N {
 [N]::SetProcessDPIAware() | Out-Null
 $env:INKR_THEME = $Theme
 $exe = Join-Path $Repo "target\debug\inkr.exe"
+# Scripted runs keep their own data (history, session, ...) apart from the user's.
+$env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput (Join-Path $OutDir "run.log")
+$env:INKR_PROFILE_DIR = $null
 Start-Sleep -Seconds 8
 $p.Refresh(); $h = $p.MainWindowHandle
 # Park the window off-screen without activating it (SWP_NOZORDER | SWP_NOACTIVATE).

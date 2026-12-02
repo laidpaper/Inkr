@@ -34,11 +34,11 @@ CREATE VIRTUAL TABLE history_fts USING fts5(url, title, content='history', conte
 ```
 
 ### 5.3 History
-- [ ] Record visit on `NavigationCompleted` success for top-level navigations (skip
+- [x] Record visit on `NavigationCompleted` success for top-level navigations (skip
       `about:`, `edge:`, `view-source:`, data URLs). Update title on `TitleChanged`.
-- [ ] History page (GPUI, opened as an internal "tab kind" that hides the WebView): list by day,
+- [x] History page (GPUI, opened as an internal "tab kind" that hides the WebView): list by day,
       search, delete entry, clear range.
-- [ ] Ctrl+H opens it.
+- [x] Ctrl+H opens it. _(`scripts/p5-smoke.ps1` checks recording, the page, search, delete and clear.)_
 
 ### 5.4 Bookmarks
 - [ ] Star button in omnibox (filled if bookmarked); Ctrl+D bookmarks current page.

@@ -25,6 +25,7 @@ pub enum ShortcutKey {
     DevTools,
     Print,
     ViewSource,
+    History,
     Fullscreen,
     NewWindow,
 }
@@ -57,6 +58,7 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::DevTools, &["f12", "ctrl-shift-i"]),
     (ShortcutKey::Print, &["ctrl-p"]),
     (ShortcutKey::ViewSource, &["ctrl-u"]),
+    (ShortcutKey::History, &["ctrl-h"]),
     (ShortcutKey::Fullscreen, &["f11"]),
     (ShortcutKey::NewWindow, &["ctrl-n"]),
 ];
@@ -156,6 +158,7 @@ impl ShortcutKey {
                 | K::ZoomReset
                 | K::Find
                 | K::ViewSource
+                | K::History
                 | K::NewWindow
                 | K::Fullscreen
         )

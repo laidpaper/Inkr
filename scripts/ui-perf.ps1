@@ -21,7 +21,10 @@ function RunLog() {
 $script:commands = Join-Path $OutDir "uiperf.commands"
 Set-Content -Path $script:commands -Value $null -Encoding ascii
 $env:INKR_TEST_COMMANDS = $script:commands; $env:INKR_THEME = "light"; $env:RUST_LOG = "info"
+# Scripted runs keep their own data (history, session, ...) apart from the user's.
+$env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $app = Start-Process $exe -PassThru
+$env:INKR_PROFILE_DIR = $null
 $env:INKR_TEST_COMMANDS = $null
 try {
   $end = (Get-Date).AddSeconds(30)

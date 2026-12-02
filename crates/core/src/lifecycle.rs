@@ -47,6 +47,7 @@ fn eligible(tab: &Tab, active: Option<TabId>, policy: &Policy) -> bool {
         || tab.audible
         || tab.loading
         || tab.crashed
+        || tab.is_internal()
         || (policy.keep_pinned && tab.pinned);
     !protected
 }

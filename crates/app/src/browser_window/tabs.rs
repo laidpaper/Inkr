@@ -321,3 +321,37 @@ impl BrowserWindow {
         cx.notify();
     }
 }
+
+#[cfg(any(debug_assertions, feature = "test-hook"))]
+impl BrowserWindow {
+    /// For the scripts: what this window and the database hold, as `dump …` lines in the log.
+    pub(crate) fn dump_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs: Vec<String> = self
+            .state
+            .tabs
+            .iter()
+            .map(|t| format!("{}{}", t.url, if t.pinned { "*" } else { "" }))
+            .collect();
+        let active = self.state.active.and_then(|id| self.state.index_of(id));
+        tracing::info!("dump tabs={tabs:?} active={active:?}");
+        let reply = crate::data::storage(cx).call(|conn| {
+            use inkr_storage::queries::*;
+            Ok((
+                history_list(conn, &Default::default(), 1000, 0)?,
+                bookmark_all(conn)?,
+                kv_get(conn, "session")?,
+            ))
+        });
+        cx.spawn_in(window, async move |_this, _cx| match reply.await {
+            Ok((history, bookmarks, session)) => tracing::info!(
+                "dump history={} first={:?} bookmarks={} session_bytes={}",
+                history.len(),
+                history.first().map(|h| h.url.clone()),
+                bookmarks.len(),
+                session.map_or(0, |s| s.len())
+            ),
+            Err(e) => tracing::warn!(error = %e, "dump failed"),
+        })
+        .detach();
+    }
+}

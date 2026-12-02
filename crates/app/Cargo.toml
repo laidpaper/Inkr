@@ -11,6 +11,7 @@ path = "src/main.rs"
 inkr-core.workspace = true
 inkr-engine.workspace = true
 inkr-ui.workspace = true
+inkr-storage.workspace = true
 gpui.workspace = true
 gpui-component.workspace = true
 raw-window-handle.workspace = true
@@ -20,6 +21,7 @@ tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 futures.workspace = true
 dirs.workspace = true
+time = { version = "0.3.55", default-features = false, features = ["local-offset"] }
 
 [features]
 # Lets the smoke and performance scripts drive a *release* build (the debug build always has it):

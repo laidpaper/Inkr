@@ -36,6 +36,11 @@ pub struct Tab {
 }
 
 impl Tab {
+    /// Showing a page the browser draws itself (`inkr://…`): no web page behind it.
+    pub fn is_internal(&self) -> bool {
+        crate::internal::is_internal_url(&self.url)
+    }
+
     pub(crate) fn new(id: TabId, url: String) -> Self {
         Self {
             id,

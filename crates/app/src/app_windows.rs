@@ -59,6 +59,8 @@ pub fn browser_windows(cx: &App) -> Vec<WindowHandle<Root>> {
 pub fn quit_when_last_closes(cx: &mut App) {
     cx.on_window_closed(|cx| {
         if browser_windows(cx).is_empty() {
+            // What is queued for the database must reach the disk before the process ends.
+            crate::data::flush(cx);
             cx.quit();
         }
     })

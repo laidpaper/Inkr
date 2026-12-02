@@ -31,7 +31,10 @@ $log = Join-Path $OutDir "tabs.log"
 $env:INKR_THEME = "light"
 $env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
 # The app logs to stdout.
+# Scripted runs keep their own data (history, session, ...) apart from the user's.
+$env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
 $p = Start-Process $exe -PassThru -RedirectStandardOutput $log
+$env:INKR_PROFILE_DIR = $null
 Start-Sleep -Seconds 8
 $p.Refresh(); $h = $p.MainWindowHandle
 [T]::SetWindowPos($h, [IntPtr]::Zero, 5200, 100, 1280, 800, 0x0014) | Out-Null   # off-screen, no activate

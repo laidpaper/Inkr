@@ -48,7 +48,12 @@ function Start-App($name) {
   $env:INKR_THEME = "light"
   $env:INKR_TEST_COMMANDS = $script:commands
   $env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
+  # Scripted runs keep their own data (history, session, ...) apart from the user's; a script that
+  # restarts the app keeps `$script:profileDir` to find its data again.
+  if (-not $script:profileDir) { $script:profileDir = Join-Path $OutDir "inkr-profile-$PID-$(Get-Random)" }
+  $env:INKR_PROFILE_DIR = $script:profileDir
   $script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log
+  $env:INKR_PROFILE_DIR = $null
   $env:INKR_TEST_COMMANDS = $null
   # Park the window the moment it exists, so it is on screen (and in the user's way) only briefly.
   $end = (Get-Date).AddSeconds(30)
@@ -179,3 +184,29 @@ function Click-MenuRow($row) {
   Click 100 $y $menu
   if ((Find-Popups).Count -gt 0) { Write-Host "        (the menu is still open after clicking row $row)" }
 }
+
+# Asks the app to write what it and its database hold to the log; returns the `dump …` lines of the
+# answer as one string.
+function Dump() {
+  $before = LogCount "dump history="
+  Send-Key "dump"
+  $end = (Get-Date).AddSeconds(5)
+  while ((Get-Date) -lt $end -and (LogCount "dump history=") -le $before) { Start-Sleep -Milliseconds 150 }
+  $lines = @((ReadLog) -split "`n" | Where-Object { $_ -match "dump (tabs|history)=" })
+  return ($lines | Select-Object -Last 2) -join "`n"
+}
+function DumpNumber($name) { if ((Dump) -match "$name=(\d+)") { return [int]$Matches[1] } else { return -1 } }
+
+# Quits the app the way a user does (closing its window) and starts it again on the same profile.
+function Restart-App($name) {
+  [W]::PostMessage($script:h, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
+  $script:app.WaitForExit(20000) | Out-Null
+  if (-not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force }
+  Start-Sleep -Seconds 3   # the engine's processes leave with it
+  Start-App $name
+}
+
+# Old profile folders of earlier runs are not needed any more.
+Get-ChildItem $OutDir, $env:TEMP -Directory -Filter "inkr-profile-*" -ErrorAction SilentlyContinue |
+  Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-3) } |
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }

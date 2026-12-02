@@ -1,8 +1,10 @@
 //! Pure domain model (no GPUI / Windows dependencies).
 
+mod datefmt;
 mod events;
 mod fullscreen;
 mod geometry;
+mod internal;
 mod lifecycle;
 mod shortcuts;
 mod state;
@@ -10,9 +12,13 @@ mod tab;
 pub mod url_input;
 mod zoom;
 
+pub use datefmt::{
+    civil_from_days, day_label, day_start_ms, days_from_civil, local_day, time_label,
+};
 pub use events::{EngineEvent, TabEvent};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
+pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};
 pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
 pub use shortcuts::{KeyPress, ShortcutKey, BINDINGS as SHORTCUT_BINDINGS};
 pub use state::{BrowserState, NEW_TAB_URL};

@@ -50,11 +50,16 @@ enum Command {
     Key(ShortcutKey),
     /// `restore <url>`: a tab that has no page until it is activated, as a restored one will be.
     Restore(String),
+    /// `dump`: write what the window and the database hold to the log, for the scripts to read.
+    Dump,
     /// `open <url>`: a background tab, as a link opened from the active tab would be.
     OpenInBackground(String),
 }
 
 fn parse(text: &str) -> Option<Command> {
+    if text == "dump" {
+        return Some(Command::Dump);
+    }
     if let Some(url) = text.strip_prefix("restore ") {
         return Some(Command::Restore(url.trim().to_owned()));
     }
@@ -95,6 +100,7 @@ fn run(line: &str, cx: &mut App) {
                 Command::Key(key) => this.run_shortcut(key, window, cx),
                 Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
                 Command::Restore(url) => this.restore_tab(&url, cx),
+                Command::Dump => this.dump_state(window, cx),
             });
         }
     });

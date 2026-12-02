@@ -51,6 +51,33 @@ pub fn display_parts(url: &str) -> Option<(String, String)> {
     Some((format!("{prefix}{host}"), tail.to_owned()))
 }
 
+/// Whether a visit to `url` belongs in the history: web pages and local files, not the blank page,
+/// internal pages, `view-source:`, `data:` and the like.
+pub fn is_recordable(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    ["http://", "https://", "file://"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+}
+
+/// The host name of a web address, lower case, without credentials or port (`None` for anything
+/// that is not `http(s)` or has no host). Zoom is remembered per host.
+pub fn host_of(url: &str) -> Option<String> {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host_and_port = authority.rsplit('@').next().unwrap_or_default();
+    let host = if let Some(v6) = host_and_port.strip_prefix('[') {
+        v6.split(']').next().unwrap_or_default()
+    } else {
+        host_and_port.split(':').next().unwrap_or_default()
+    };
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
 fn has_known_scheme(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("http://")
@@ -59,6 +86,7 @@ fn has_known_scheme(text: &str) -> bool {
         || lower.starts_with("about:")
         || lower.starts_with("edge:")
         || lower.starts_with("view-source:")
+        || lower.starts_with("inkr:")
 }
 
 /// The address that shows the source of `url`, for pages that have one.
@@ -165,6 +193,54 @@ mod tests {
         assert_eq!(
             resolve("view-source:https://a.test", DEFAULT_SEARCH_TEMPLATE),
             "view-source:https://a.test"
+        );
+    }
+
+    #[test]
+    fn only_web_pages_and_files_are_recorded() {
+        for (url, ok) in [
+            ("https://a.test/x", true),
+            ("HTTP://a.test", true),
+            ("file:///C:/a.html", true),
+            ("about:blank", false),
+            ("edge://settings", false),
+            ("view-source:https://a.test", false),
+            ("data:text/html,hi", false),
+            ("inkr://history", false),
+            ("javascript:alert(1)", false),
+            ("", false),
+        ] {
+            assert_eq!(is_recordable(url), ok, "{url:?}");
+        }
+    }
+
+    #[test]
+    fn hosts() {
+        for (url, host) in [
+            (
+                "https://www.Example.com/path?q=1#x",
+                Some("www.example.com"),
+            ),
+            ("http://localhost:3000/", Some("localhost")),
+            ("https://user:pw@a.test:8443/x", Some("a.test")),
+            ("http://[::1]:8080/", Some("::1")),
+            ("https://a.test", Some("a.test")),
+            ("https://a.test?x=1", Some("a.test")),
+            ("file:///C:/a.html", None),
+            ("about:blank", None),
+            ("inkr://history", None),
+            ("https://", None),
+            ("not a url", None),
+        ] {
+            assert_eq!(host_of(url).as_deref(), host, "{url:?}");
+        }
+    }
+
+    #[test]
+    fn internal_addresses_are_not_searched_for() {
+        assert_eq!(
+            resolve("inkr://history", DEFAULT_SEARCH_TEMPLATE),
+            "inkr://history"
         );
     }
 
