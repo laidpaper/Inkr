@@ -15,7 +15,7 @@ Verd and Kelm were weighed; the user chose **Inkr**.
   (`move_old_profile` in `browser_window.rs`); an old folder that turns up later is left alone.
 - Environment variables for scripted runs: `INKR_TEST_COMMANDS`, `INKR_THEME`, `INKR_LIFECYCLE`,
   `INKR_BROWSER_ARGS`.
-- The repository folder on disk is still `v-browser`; renaming it is up to the user.
+- The repository folder was renamed too: it moved from `E:DevProject-browser` to `E:Devaidpaperinkr` on 2026-12-02 (laidpaper is the user's organisation folder).
 
 ## Not checked
 Availability of the name (domains, GitHub, crates.io, trademarks) was **not** checked. Check before
