@@ -107,7 +107,6 @@ impl RenderOnce for BookmarksBar {
             })
             .collect();
 
-        let empty = buttons.is_empty();
         div()
             .id("bookmarks-bar")
             .flex_none()
@@ -123,14 +122,5 @@ impl RenderOnce for BookmarksBar {
             .border_b_1()
             .border_color(p.border)
             .children(buttons)
-            .when(empty, |d| {
-                d.child(
-                    div()
-                        .px(px(8.))
-                        .text_size(px(type_scale::UI_S))
-                        .text_color(p.text_3)
-                        .child("Bookmarks you add are shown here. Ctrl+D bookmarks a page."),
-                )
-            })
     }
 }
