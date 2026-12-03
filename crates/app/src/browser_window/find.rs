@@ -86,6 +86,13 @@ impl BrowserWindow {
                     page.find_step(false);
                 }
             }
+            FindBarEvent::TextMenu(at) => {
+                let bar = self.find_bar.clone();
+                let items = bar.update(cx, |bar, cx| bar.text_menu_items(window, cx));
+                self.open_popup_menu(*at, items, window, cx, move |_, index, window, cx| {
+                    bar.update(cx, |bar, cx| bar.run_text_menu(index, window, cx));
+                });
+            }
             FindBarEvent::Close => self.close_find(window, cx),
             FindBarEvent::Focused => {
                 if let Some(engine) = &self.engine {

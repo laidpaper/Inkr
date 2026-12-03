@@ -3,12 +3,15 @@
 
 use gpui::{
     actions, div, prelude::*, px, AnyElement, App, Context, Entity, EventEmitter, Focusable as _,
-    IntoElement, KeyBinding, MouseButton, Render, Subscription, Window,
+    IntoElement, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Render, Subscription,
+    Window,
 };
 use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
 
 use crate::{
+    context_menu::MenuItem,
     icons::Icon,
+    text_menu,
     theme::{metrics, type_scale, Palette, PaletteExt as _},
 };
 
@@ -32,6 +35,8 @@ pub enum FindBarEvent {
     Next,
     Previous,
     Close,
+    /// The text field was right-clicked here; show [`FindBar::text_menu_items`].
+    TextMenu(Point<Pixels>),
     /// The input gained focus; the host should take Win32 focus away from the page.
     Focused,
 }
@@ -40,6 +45,8 @@ pub struct FindBar {
     input: Entity<InputState>,
     /// `(active, total)` once the engine has answered; `active` counts from 1, 0 means none.
     result: Option<(u32, u32)>,
+    /// A menu for the text is open: getting the keyboard back must not select everything.
+    keep_selection: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -64,7 +71,9 @@ impl FindBar {
                 // Shift+Enter is bound to `PreviousMatch` and never arrives here.
                 InputEvent::PressEnter { .. } => cx.emit(FindBarEvent::Next),
                 InputEvent::Focus => {
-                    window.dispatch_action(Box::new(SelectAll), cx);
+                    if !std::mem::take(&mut this.keep_selection) {
+                        window.dispatch_action(Box::new(SelectAll), cx);
+                    }
                     cx.emit(FindBarEvent::Focused);
                     cx.notify();
                 }
@@ -74,8 +83,41 @@ impl FindBar {
         Self {
             input,
             result: None,
+            keep_selection: false,
             _subscriptions: vec![subscription],
         }
+    }
+
+    /// The rows of the right-click menu.
+    pub fn text_menu_items(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        let selected = text_menu::has_selection(&self.input, window, cx);
+        self.keep_selection = true;
+        text_menu::items(selected, cx)
+    }
+
+    /// Carries out row `index` of the right-click menu.
+    pub fn run_text_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        text_menu::run(&self.input, index, window, cx);
+    }
+
+    fn on_right_click(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.button != MouseButton::Right {
+            return;
+        }
+        // The field would open its own menu, which the page would cover.
+        cx.stop_propagation();
+        window.prevent_default();
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+        cx.emit(FindBarEvent::TextMenu(event.position));
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -144,6 +186,7 @@ impl Render for FindBar {
                     .bg(if focused { p.field_focus } else { p.field })
                     .flex()
                     .items_center()
+                    .capture_any_mouse_down(cx.listener(Self::on_right_click))
                     .child(Input::new(&self.input).appearance(false).bordered(false)),
             )
             .child(

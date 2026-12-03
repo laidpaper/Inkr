@@ -572,6 +572,13 @@ impl BrowserWindow {
             OmniboxEvent::MoveSelection(step) => self.move_suggestion(*step, cx),
             OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
+            OmniboxEvent::TextMenu(at) => {
+                let omnibox = self.omnibox.clone();
+                let items = omnibox.update(cx, |omnibox, cx| omnibox.text_menu_items(window, cx));
+                self.open_popup_menu(*at, items, window, cx, move |_, index, window, cx| {
+                    omnibox.update(cx, |omnibox, cx| omnibox.run_text_menu(index, window, cx));
+                });
+            }
             OmniboxEvent::OpenShield => self.open_shield_menu(window, cx),
             OmniboxEvent::OpenSiteInfo => self.open_site_menu(window, cx),
             OmniboxEvent::ResetZoom => {

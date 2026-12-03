@@ -18,6 +18,7 @@ pub mod omnibox;
 pub mod suggestion_list;
 pub mod tab_layout;
 pub mod tab_strip;
+pub mod text_menu;
 pub mod theme;
 pub mod toolbar;
 pub mod window_controls;

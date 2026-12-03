@@ -5,14 +5,16 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     canvas, div, point, prelude::*, px, App, Bounds, BoxShadow, Context, Entity, EventEmitter,
-    FocusHandle, Focusable, HighlightStyle, IntoElement, KeyDownEvent, Pixels, Render,
-    SharedString, StyledText, Subscription, Window,
+    FocusHandle, Focusable, HighlightStyle, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    Pixels, Point, Render, SharedString, StyledText, Subscription, Window,
 };
 use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
 use inkr_core::url_input::display_parts;
 
 use crate::{
+    context_menu::MenuItem,
     icons::Icon,
+    text_menu,
     theme::{metrics, type_scale, PaletteExt as _},
 };
 
@@ -28,6 +30,8 @@ pub enum OmniboxEvent {
     Dismissed,
     /// The omnibox gained focus; the host should take Win32 focus away from the page.
     Focused,
+    /// The text field was right-clicked here; show [`Omnibox::text_menu_items`].
+    TextMenu(Point<Pixels>),
     /// The star was clicked.
     ToggleBookmark,
     /// The content-blocking shield was clicked.
@@ -69,6 +73,10 @@ pub struct Omnibox {
     unsafe_page: bool,
     /// The last text put in by the host, which is not an edit when it comes back as a change.
     set_text: SharedString,
+    /// A menu for the text is open: getting the keyboard back must not select everything.
+    keep_selection: bool,
+    /// The right click that asked for the menu also focused the field.
+    focused_by_menu: bool,
     /// Whether suggestions are shown: then the arrow keys and Shift+Delete are theirs.
     suggestions_open: bool,
     /// Where the pill was last drawn, in window coordinates (for placing the suggestions).
@@ -100,7 +108,9 @@ impl Omnibox {
                     // element the action is dispatched to.
                     // Not when the user has typed since: the suggestion list opening and giving the
                     // window back re-focuses the field, and must not select what was typed.
-                    if input.read(cx).value().as_ref() == this.set_text.as_ref() {
+                    // Nor after the text menu, which keeps what was selected.
+                    let after_menu = std::mem::take(&mut this.keep_selection);
+                    if !after_menu && input.read(cx).value().as_ref() == this.set_text.as_ref() {
                         window.dispatch_action(Box::new(SelectAll), cx);
                     }
                     cx.emit(OmniboxEvent::Focused);
@@ -127,6 +137,8 @@ impl Omnibox {
             unsafe_page: false,
             set_text: SharedString::default(),
             suggestions_open: false,
+            keep_selection: false,
+            focused_by_menu: false,
             bounds: Rc::new(Cell::new(Bounds::default())),
             _subscriptions: vec![subscription],
         }
@@ -186,6 +198,46 @@ impl Omnibox {
         });
         // Select here too: if the input already had focus (Ctrl+L twice) no focus event follows.
         window.dispatch_action(Box::new(SelectAll), cx);
+    }
+
+    /// The rows of the right-click menu.
+    pub fn text_menu_items(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        // A field that has only just been focused selects its whole text a moment later.
+        let selected = if self.focused_by_menu {
+            !self.input.read(cx).value().is_empty()
+        } else {
+            text_menu::has_selection(&self.input, window, cx)
+        };
+        self.keep_selection = true;
+        text_menu::items(selected, cx)
+    }
+
+    /// Carries out row `index` of the right-click menu.
+    pub fn run_text_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        text_menu::run(&self.input, index, window, cx);
+    }
+
+    fn on_right_click(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.button != MouseButton::Right {
+            return;
+        }
+        // The field would open its own menu, which the page would cover.
+        cx.stop_propagation();
+        window.prevent_default();
+        self.focused_by_menu = !self.is_focused(window, cx);
+        if self.focused_by_menu {
+            self.focus_and_select(window, cx);
+        }
+        cx.emit(OmniboxEvent::TextMenu(event.position));
     }
 
     /// Tells the omnibox whether suggestions are shown.
@@ -345,6 +397,7 @@ impl Render for Omnibox {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .capture_any_mouse_down(cx.listener(Self::on_right_click))
                     .flex()
                     .items_center()
                     .child(
