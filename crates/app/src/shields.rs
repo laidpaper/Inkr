@@ -5,6 +5,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
 };
@@ -81,13 +82,15 @@ fn config() -> Option<Config> {
         return Some(Config {
             dir: data::root()?.join("filters"),
             sources: crate::test_hook::filter_lists(),
-            resources: crate::test_hook::scriptlet_resources(),
+            resources: crate::test_hook::scriptlet_resources()
+                .or_else(|| data::root().map(|r| inkr_blocker::resources_path(&r.join("filters")))),
+            download_scriptlets: crate::test_hook::wants_default_lists(),
         });
     }
     let dir = data::root()?.join("filters");
     Some(Config {
-        // Nothing puts this file there yet (where the scripts come from is undecided).
-        resources: Some(dir.join("resources.json")),
+        resources: Some(inkr_blocker::resources_path(&dir)),
+        download_scriptlets: true,
         sources: inkr_blocker::default_sources(),
         dir,
     })
@@ -128,6 +131,16 @@ pub fn filter(cx: &App) -> Rc<dyn PageFilter> {
 /// Whether the filter lists are in use yet.
 pub fn is_ready(cx: &App) -> bool {
     cx.global::<Shields>().0.blocker.is_ready()
+}
+
+/// The folder of downloaded scriptlet modules that waits to be converted.
+pub fn modules_to_convert(cx: &App) -> Option<PathBuf> {
+    cx.global::<Shields>().0.blocker.modules_to_convert()
+}
+
+/// Keeps and uses what the conversion reported.
+pub fn save_converted(cx: &App, report: &str) -> Result<usize, String> {
+    cx.global::<Shields>().0.blocker.save_converted(report)
 }
 
 /// Whether blocking is on at all.

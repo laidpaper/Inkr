@@ -47,13 +47,21 @@ impl ListSource {
     }
 }
 
-/// EasyList and EasyPrivacy.
+/// EasyList, EasyPrivacy, and uBlock's own two lists (most scriptlet rules are in those).
 pub fn default_sources() -> Vec<ListSource> {
     [
         ("easylist", "https://easylist.to/easylist/easylist.txt"),
         (
             "easyprivacy",
             "https://easylist.to/easylist/easyprivacy.txt",
+        ),
+        (
+            "ublock-filters",
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
+        ),
+        (
+            "ublock-quick-fixes",
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
         ),
     ]
     .into_iter()
@@ -82,8 +90,18 @@ fn looks_like_a_list(text: &str) -> bool {
     !start.is_empty() && !start.starts_with('<')
 }
 
-/// Fetches `url`. Blocks.
+/// Fetches the filter list at `url`. Blocks.
 pub fn download(url: &str) -> Result<String, String> {
+    let text = fetch(url)?;
+    if looks_like_a_list(&text) {
+        Ok(text)
+    } else {
+        Err("the answer is not a filter list".to_owned())
+    }
+}
+
+/// Fetches the text at `url`. Blocks.
+pub fn fetch(url: &str) -> Result<String, String> {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -97,17 +115,12 @@ pub fn download(url: &str) -> Result<String, String> {
         .build()
         .into();
     let mut response = agent.get(url).call().map_err(|e| e.to_string())?;
-    let text = response
+    response
         .body_mut()
         .with_config()
         .limit(MAX_BYTES)
         .read_to_string()
-        .map_err(|e| e.to_string())?;
-    if looks_like_a_list(&text) {
-        Ok(text)
-    } else {
-        Err("the answer is not a filter list".to_owned())
-    }
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

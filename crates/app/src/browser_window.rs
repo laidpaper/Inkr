@@ -41,6 +41,7 @@ mod fullscreen;
 mod history;
 mod lifecycle;
 mod popup_menu;
+mod scriptlets;
 mod shield;
 mod suggest;
 
@@ -71,6 +72,8 @@ pub struct BrowserWindow {
     bookmarks: Entity<crate::bookmarks::Bookmarks>,
     bookmarks_page: Entity<BookmarksPage>,
     clear_data_page: Entity<ClearDataPage>,
+    /// The page that is converting downloaded scriptlets, while it does.
+    converting: Option<PageHandle>,
     /// The page that is clearing browsing data, while it does.
     clearing: Option<PageHandle>,
     suggest: suggest::Suggest,
@@ -168,6 +171,7 @@ impl BrowserWindow {
         ];
 
         Self::start_lifecycle_timer(window, cx);
+        Self::start_scriptlet_watch(window, cx);
 
         // Close the pages while the window they live in still exists.
         let view = cx.entity().downgrade();
@@ -211,6 +215,7 @@ impl BrowserWindow {
             bookmarks,
             bookmarks_page,
             clear_data_page,
+            converting: None,
             clearing: None,
             suggest: Default::default(),
             history_query: String::new(),
@@ -301,6 +306,7 @@ impl BrowserWindow {
             page.close();
         }
         self.pages.clear();
+        self.stop_converting();
         if let Some(page) = self.clearing.take() {
             page.close();
         }
@@ -326,6 +332,10 @@ impl BrowserWindow {
 
     fn on_tab_event(&mut self, event: TabEvent, window: &mut Window, cx: &mut Context<Self>) {
         let TabEvent { tab, event } = event;
+        if tab == scriptlets::CONVERTING_PAGE {
+            self.on_converting_event(event, cx);
+            return;
+        }
         if tab == clear_data::CLEARING_PAGE {
             self.on_clearing_event(event, cx);
             return;

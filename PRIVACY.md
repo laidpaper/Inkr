@@ -5,9 +5,13 @@
 ## Connections made on your behalf
 - **The pages you visit**, and whatever they load.
 - **Searches** typed in the address bar go to DuckDuckGo.
-- **Filter lists** for ad and tracker blocking: EasyList and EasyPrivacy are downloaded from
-  `easylist.to` on the first start and again when they are a week old. Nothing about you or your
-  browsing is part of that request.
+- **Filter lists** for ad and tracker blocking: EasyList and EasyPrivacy from `easylist.to`, and
+  uBlock Origin's `filters.txt` and `quick-fixes.txt` from GitHub, on the first start and again
+  when they are a week old.
+- **uBlock Origin's scriptlets**, from one fixed release on GitHub, once. These are small programs
+  that run inside pages the lists name, to defeat ads and trackers there.
+
+  Nothing about you or your browsing is part of these requests.
 
 ## The web engine
 Pages are shown by Microsoft's WebView2 runtime. It keeps Microsoft Defender SmartScreen on (it

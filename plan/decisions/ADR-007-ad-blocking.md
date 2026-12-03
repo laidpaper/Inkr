@@ -26,5 +26,4 @@ thread; the lists must not be bundled (licences) and have to be downloaded.
   `notes/perf.md`).
 - One compiled engine is shared by every window and profile of a process; what differs per profile
   lives in the app's `PageFilter`.
-- Scriptlets (`##+js(...)`) and `$redirect` need uBlock's resource files, which are not downloaded;
-  generic element hiding by class/id is not done yet (`backlog.md`).
+- Scriptlets come from uBlock Origin (ADR-009); `$redirect` resources are not downloaded.

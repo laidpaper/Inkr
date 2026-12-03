@@ -8,6 +8,8 @@ use adblock::{
 };
 use inkr_core::{url_input::host_of, ResourceKind};
 
+use crate::preprocess::apply_conditions;
+
 pub struct Matcher {
     engine: Engine,
 }
@@ -34,7 +36,7 @@ impl Matcher {
     pub fn compile<'a>(lists: impl IntoIterator<Item = &'a str>) -> Self {
         let mut set = FilterSet::new(false);
         for text in lists {
-            set.add_filter_list(text.to_owned(), ParseOptions::default());
+            set.add_filter_list(apply_conditions(text), ParseOptions::default());
         }
         Self {
             engine: Engine::new_with_filter_set(set),

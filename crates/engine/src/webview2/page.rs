@@ -5,6 +5,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
 };
 
@@ -23,6 +24,7 @@ use super::{
     blocking, clear_data,
     find::Finder,
     handlers::{self, Tokens},
+    modules,
     util::hstring,
 };
 use crate::PageView;
@@ -61,6 +63,8 @@ struct Ready {
     webview: ICoreWebView2,
     tokens: Tokens,
     filtering: blocking::Tokens,
+    /// `None` for a page nothing is filtered on.
+    filter: Option<blocking::Filtering>,
     /// `None` on a runtime without the native find API.
     finder: Option<Rc<Finder>>,
     /// What was last applied, so per-frame repeats of the same rectangle cost nothing.
@@ -103,6 +107,7 @@ enum Cmd {
     SetMuted(bool),
     Suspend,
     ClearData(ClearRequest),
+    ReadModules(PathBuf, String),
     Focus,
 }
 
@@ -151,7 +156,7 @@ impl PageHandle {
 
 /// Runs `cmd` now if the page is ready, queues it if not, drops it if the page is closed.
 fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
-    let (controller, webview, finder, tab, sender) = {
+    let (controller, webview, finder, filter, tab, sender) = {
         let mut guard = page.borrow_mut();
         let inner = &mut *guard;
         match &mut inner.state {
@@ -193,6 +198,7 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
                     ready.controller.clone(),
                     ready.webview.clone(),
                     ready.finder.clone(),
+                    ready.filter.clone(),
                     inner.tab,
                     inner.sender.clone(),
                 )
@@ -205,6 +211,7 @@ fn dispatch(page: &Rc<RefCell<PageInner>>, cmd: Cmd) {
         controller: &controller,
         webview: &webview,
         finder: finder.as_deref(),
+        filter: filter.as_ref(),
         tab,
         sender: &sender,
     };
@@ -247,6 +254,9 @@ impl PageView for PageHandle {
     }
     fn clear_browsing_data(&self, request: ClearRequest) {
         self.send(Cmd::ClearData(request));
+    }
+    fn read_modules(&self, folder: &Path, page: &str) {
+        self.send(Cmd::ReadModules(folder.to_owned(), page.to_owned()));
     }
     fn print(&self) {
         self.send(Cmd::Print);
@@ -294,6 +304,7 @@ struct Live<'a> {
     controller: &'a ICoreWebView2Controller,
     webview: &'a ICoreWebView2,
     finder: Option<&'a Finder>,
+    filter: Option<&'a blocking::Filtering>,
     tab: TabId,
     sender: &'a UnboundedSender<TabEvent>,
 }
@@ -303,6 +314,7 @@ fn run(page: &Live, cmd: Cmd) {
         controller,
         webview,
         finder,
+        filter,
         tab,
         sender,
     } = *page;
@@ -318,7 +330,10 @@ fn run(page: &Live, cmd: Cmd) {
     // (an HSTRING temporary) outlives the call.
     let result = unsafe {
         match &cmd {
-            Cmd::Navigate(url) => webview.Navigate(&hstring(url)),
+            Cmd::Navigate(url) => match filter {
+                Some(filter) => filter.navigate(webview, url),
+                None => webview.Navigate(&hstring(url)),
+            },
             Cmd::GoBack => webview.GoBack(),
             Cmd::GoForward => webview.GoForward(),
             Cmd::Reload => webview.Reload(),
@@ -337,6 +352,10 @@ fn run(page: &Live, cmd: Cmd) {
             Cmd::SetBounds(r) => controller.SetBounds(to_rect(*r)),
             Cmd::SetVisible(v) => set_visible(webview, controller, *v, tab, sender),
             Cmd::Suspend => suspend(webview, tab, sender),
+            Cmd::ReadModules(folder, page) => {
+                modules::read(webview, folder, page, tab, sender);
+                Ok(())
+            }
             Cmd::ClearData(request) => {
                 clear_data::clear(webview, *request, tab, sender);
                 Ok(())
@@ -479,6 +498,7 @@ fn on_controller_ready(
         webview,
         tokens: Tokens::default(),
         filtering: Default::default(),
+        filter: None,
         finder: None,
         bounds: None,
         // Hidden below, before anything can show it.
@@ -506,17 +526,17 @@ fn on_controller_ready(
             &mut ready.tokens,
             ready.capture_escape.clone(),
         )?;
-        match filter.clone() {
-            Some(filter) => blocking::register(
+        if let Some(filter) = filter.clone() {
+            ready.filter = Some(blocking::register(
                 env,
                 &ready.webview,
                 tab,
                 &sender,
                 filter,
                 &mut ready.filtering,
-            ),
-            None => Ok(()),
+            )?);
         }
+        Ok(())
     };
     if let Err(e) = setup() {
         drop(ready);

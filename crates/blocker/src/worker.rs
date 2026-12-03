@@ -14,6 +14,7 @@ use inkr_core::ResourceKind;
 use crate::{
     lists::{self, ListSource, Location},
     matcher::Matcher,
+    scriptlets,
 };
 
 /// How often a running browser looks whether the lists have become old.
@@ -28,6 +29,14 @@ pub struct Config {
     pub sources: Vec<ListSource>,
     /// The scripts scriptlet rules name ([`Matcher::use_resources`]), used if the file exists.
     pub resources: Option<PathBuf>,
+    /// Whether uBlock's scriptlet modules are downloaded into `dir`.
+    pub download_scriptlets: bool,
+}
+
+/// What the thread is told.
+enum Message {
+    /// The resources file changed.
+    Reload,
 }
 
 type Shared = Arc<RwLock<Option<Arc<Matcher>>>>;
@@ -35,7 +44,9 @@ type Shared = Arc<RwLock<Option<Arc<Matcher>>>>;
 /// The compiled filters of the running browser. Dropping it ends its thread.
 pub struct Blocker {
     current: Shared,
-    _stop: Option<mpsc::Sender<()>>,
+    /// Dropping it ends the thread.
+    thread: Option<mpsc::Sender<Message>>,
+    config: Option<Config>,
 }
 
 impl Blocker {
@@ -43,7 +54,8 @@ impl Blocker {
     pub fn disabled() -> Self {
         Self {
             current: Shared::default(),
-            _stop: None,
+            thread: None,
+            config: None,
         }
     }
 
@@ -54,17 +66,19 @@ impl Blocker {
             return Self::disabled();
         }
         let current = Shared::default();
-        let (stop, stopped) = mpsc::channel::<()>();
+        let (sender, messages) = mpsc::channel();
         let shared = current.clone();
+        let kept = config.clone();
         let spawned = std::thread::Builder::new()
             .name("inkr-blocker".into())
-            .spawn(move || run(&config, &shared, &stopped));
+            .spawn(move || run(&config, &shared, &messages));
         if let Err(e) = spawned {
             tracing::error!(error = %e, "could not start the blocker thread");
         }
         Self {
             current,
-            _stop: Some(stop),
+            thread: Some(sender),
+            config: Some(kept),
         }
     }
 
@@ -84,6 +98,34 @@ impl Blocker {
     pub fn should_block(&self, url: &str, page_url: &str, kind: ResourceKind) -> bool {
         self.matcher()
             .is_some_and(|m| m.should_block(url, page_url, kind))
+    }
+
+    /// The folder of scriptlet modules the browser should convert, if one is waiting.
+    pub fn modules_to_convert(&self) -> Option<PathBuf> {
+        let config = self.config.as_ref().filter(|c| c.download_scriptlets)?;
+        scriptlets::waiting_for_conversion(&config.dir)
+    }
+
+    /// Keeps what the conversion reported (`{"resources": [...]}`) and puts it to use.
+    pub fn save_converted(&self, report: &str) -> Result<usize, String> {
+        let config = self.config.as_ref().ok_or("no filters folder")?;
+        let value: serde_json::Value = serde_json::from_str(report).map_err(|e| e.to_string())?;
+        if let Some(error) = value.get("error") {
+            return Err(error.to_string());
+        }
+        let resources = value.get("resources").ok_or("no resources reported")?;
+        let json = resources.to_string();
+        let count = Matcher::compile([]).use_resources(json.as_bytes());
+        let count = count.map_err(|e| e.to_string())?;
+        if count == 0 {
+            return Err("no resources reported".to_owned());
+        }
+        lists::write_atomically(&scriptlets::resources_path(&config.dir), json.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if let Some(thread) = &self.thread {
+            let _ = thread.send(Message::Reload);
+        }
+        Ok(count)
     }
 
     /// See [`Matcher::scriptlet_script`].
@@ -119,7 +161,7 @@ fn cache_path(dir: &Path) -> PathBuf {
     dir.join("engine.dat")
 }
 
-fn run(config: &Config, shared: &Shared, stopped: &mpsc::Receiver<()>) {
+fn run(config: &Config, shared: &Shared, messages: &mpsc::Receiver<Message>) {
     if let Err(e) = std::fs::create_dir_all(&config.dir) {
         tracing::warn!(error = %e, "could not create the filters folder");
     }
@@ -130,9 +172,14 @@ fn run(config: &Config, shared: &Shared, stopped: &mpsc::Receiver<()>) {
         } else {
             RETRY_AFTER
         };
-        match stopped.recv_timeout(wait) {
-            Err(RecvTimeoutError::Timeout) => {}
-            Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
+        // Waits for the next check, serving what comes in meanwhile.
+        let until = Instant::now() + wait;
+        loop {
+            match messages.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                Ok(Message::Reload) => load_cache(config, shared),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
         }
     }
 }
@@ -157,6 +204,12 @@ fn load_cache(config: &Config, shared: &Shared) {
 /// `false` if something should be tried again soon.
 fn refresh(config: &Config, shared: &Shared, now: SystemTime) -> bool {
     let mut complete = true;
+    if config.download_scriptlets {
+        if let Err(error) = scriptlets::download(&config.dir) {
+            tracing::warn!(%error, "scriptlet modules download failed");
+            complete = false;
+        }
+    }
     for source in &config.sources {
         let Location::Url(url) = &source.location else {
             continue;
@@ -274,6 +327,7 @@ pub(crate) mod tests {
         let config = Config {
             dir: dir.0.join("filters"),
             resources: None,
+            download_scriptlets: false,
             sources: vec![ListSource {
                 name: "test".into(),
                 location: Location::File(list.clone()),
@@ -301,7 +355,8 @@ pub(crate) mod tests {
         load_cache(&config, &shared);
         let second = Blocker {
             current: shared,
-            _stop: None,
+            thread: None,
+            config: None,
         };
         assert!(blocks(&second));
     }
@@ -318,6 +373,7 @@ pub(crate) mod tests {
         let config = Config {
             dir: dir.0.clone(),
             resources: None,
+            download_scriptlets: false,
             sources: vec![ListSource {
                 name: "absent".into(),
                 location: Location::File(dir.0.join("absent.txt")),

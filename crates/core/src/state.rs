@@ -374,6 +374,7 @@ impl BrowserState {
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::BrowsingDataCleared { .. }
+            | EngineEvent::ModulesRead(_)
             | EngineEvent::CloseRequested
             | EngineEvent::OpenLinkInNewTab(_)
             | EngineEvent::FindResult { .. }

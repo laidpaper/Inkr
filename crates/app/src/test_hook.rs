@@ -192,7 +192,7 @@ pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
     let Some(value) = std::env::var_os("INKR_FILTER_LISTS") else {
         return Vec::new();
     };
-    if value == "default" {
+    if wants_default_lists() {
         return inkr_blocker::default_sources();
     }
     std::env::split_paths(&value)
@@ -202,6 +202,11 @@ pub fn filter_lists() -> Vec<inkr_blocker::ListSource> {
             location: inkr_blocker::Location::File(path),
         })
         .collect()
+}
+
+/// Whether the run asked for what a normal one downloads.
+pub fn wants_default_lists() -> bool {
+    std::env::var_os("INKR_FILTER_LISTS").is_some_and(|v| v == "default")
 }
 
 /// `INKR_SCRIPTLETS`: a resources file for the scriptlet rules of a scripted run.

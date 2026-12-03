@@ -70,12 +70,31 @@ struct Page {
     early: Rc<EarlyScript>,
 }
 
-/// The script registered to run before a new document's own scripts. Registering is asynchronous,
-/// so each registration is numbered: one that finishes after a newer navigation is taken out again.
+/// The script registered to run before a new document's own scripts. Registering is asynchronous.
+/// On a navigation the engine starts by itself (a link) it is normally in place before the
+/// document arrives; the very first navigation of a page is too quick for that, so navigations the
+/// browser starts wait for it ([`Filtering::navigate`]). Each registration is numbered: one that
+/// finishes after a newer one was asked for is taken out again.
 #[derive(Default)]
 struct EarlyScript {
     latest: Cell<u64>,
     id: RefCell<Option<String>>,
+    /// The text registered or being registered.
+    text: RefCell<Option<String>>,
+    registering: Cell<bool>,
+    /// What waits for the registration.
+    then: RefCell<Option<Box<dyn FnOnce()>>>,
+}
+
+impl EarlyScript {
+    fn finish(&self) {
+        self.registering.set(false);
+        // Taken first: what runs may come back here.
+        let then = self.then.borrow_mut().take();
+        if let Some(then) = then {
+            then();
+        }
+    }
 }
 
 fn remove_early_script(webview: &ICoreWebView2, id: &str) {
@@ -85,35 +104,79 @@ fn remove_early_script(webview: &ICoreWebView2, id: &str) {
     }
 }
 
-/// Replaces the registered early script with `script` (or with nothing).
+/// Replaces the registered early script with `script` (or with nothing), then runs `then`. A
+/// `then` still waiting from an earlier call is dropped: its navigation has been overtaken.
 fn set_early_script(
     webview: &ICoreWebView2,
     early: &Rc<EarlyScript>,
     script: Option<String>,
+    then: Option<Box<dyn FnOnce()>>,
 ) -> windows::core::Result<()> {
+    *early.then.borrow_mut() = then;
+    if *early.text.borrow() == script {
+        // Already there, or on its way: the same site again.
+        if !early.registering.get() {
+            early.finish();
+        }
+        return Ok(());
+    }
     let number = early.latest.get() + 1;
     early.latest.set(number);
+    early.text.borrow_mut().clone_from(&script);
     let old = early.id.borrow_mut().take();
     if let Some(old) = old {
         remove_early_script(webview, &old);
     }
     let Some(script) = script else {
+        early.finish();
         return Ok(());
     };
-    let early = early.clone();
+    let state = early.clone();
     let page = webview.clone();
     let done =
         AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, id| {
+            let newest = state.latest.get() == number;
             match result {
-                Ok(()) if early.latest.get() == number => *early.id.borrow_mut() = Some(id),
+                Ok(()) if newest => *state.id.borrow_mut() = Some(id),
                 Ok(()) => remove_early_script(&page, &id),
                 Err(e) => tracing::debug!(error = %e, "could not add a document script"),
             }
+            if newest {
+                state.finish();
+            }
             Ok(())
         }));
+    early.registering.set(true);
     // SAFETY: live interface used on its creating thread; the string outlives the call; the
     // handler is ref-counted by COM.
-    unsafe { webview.AddScriptToExecuteOnDocumentCreated(&hstring(&script), &done) }
+    let started = unsafe { webview.AddScriptToExecuteOnDocumentCreated(&hstring(&script), &done) };
+    if started.is_err() {
+        early.text.borrow_mut().take();
+        early.finish();
+    }
+    started
+}
+
+/// The filtering of one registered page, as far as the page's commands need it.
+#[derive(Clone)]
+pub(super) struct Filtering {
+    filter: Rc<dyn PageFilter>,
+    early: Rc<EarlyScript>,
+}
+
+impl Filtering {
+    /// Goes to `url` once the script that has to be there first is registered.
+    pub(super) fn navigate(&self, webview: &ICoreWebView2, url: &str) -> windows::core::Result<()> {
+        let script = self.filter.document_script(url);
+        let (page, url) = (webview.clone(), url.to_owned());
+        let go = Box::new(move || {
+            // SAFETY: live interface used on its creating thread; the string outlives the call.
+            if let Err(e) = unsafe { page.Navigate(&hstring(&url)) } {
+                tracing::warn!(error = %e, "navigation failed");
+            }
+        });
+        set_early_script(webview, &self.early, script, Some(go))
+    }
 }
 
 /// Runs `script` in the page's document.
@@ -193,7 +256,7 @@ pub(super) fn register(
     sender: &UnboundedSender<TabEvent>,
     filter: Rc<dyn PageFilter>,
     tokens: &mut Tokens,
-) -> windows::core::Result<()> {
+) -> windows::core::Result<Filtering> {
     let page = Rc::new(Page {
         tab,
         sender: sender.clone(),
@@ -232,7 +295,8 @@ pub(super) fn register(
                 return Ok(());
             }
         }
-        set_early_script(&webview, &state.early, state.filter.document_script(&url))?;
+        let script = state.filter.document_script(&url);
+        set_early_script(&webview, &state.early, script, None)?;
         *state.url.borrow_mut() = url;
         state.blocked.set(0);
         state.report();
@@ -347,5 +411,9 @@ pub(super) fn register(
     unsafe { webview.add_WebResourceRequested(&handler, &mut token)? };
     tokens.requested = Some(token);
 
-    watch_all_requests(webview)
+    watch_all_requests(webview)?;
+    Ok(Filtering {
+        filter: page.filter.clone(),
+        early: page.early.clone(),
+    })
 }

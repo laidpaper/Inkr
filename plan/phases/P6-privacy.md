@@ -30,11 +30,10 @@ windows, clear browsing data.
       real news site loads faster with blocking than without._
 
 ### 6.3 Cosmetic filtering
-- [ ] On `NavigationStarting`/`DOMContentLoaded`, get cosmetic resources for the URL
+- [x] On `NavigationStarting`/`DOMContentLoaded`, get cosmetic resources for the URL
       (`url_cosmetic_resources`) and inject CSS hiding rules + scriptlets via
       `AddScriptToExecuteOnDocumentCreated` / `ExecuteScript`.
-      _Element hiding done. Scriptlets: the injection works (tested with a local resource file); real
-      ones are not downloaded yet, see `decisions/ADR-009`._
+      _Scriptlets are uBlock Origin's, see `decisions/ADR-009`._
 - [x] Generic hide rules: inject a small script that collects class/id names and asks Rust via
       `postMessage` → `hidden_class_id_selectors` → returns CSS. (Can be a follow-up.)
 

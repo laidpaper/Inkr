@@ -102,6 +102,12 @@ impl EngineHost {
         };
         let handle = PageHandle::new(tab, sender, setup, initial_url);
 
+        self.start(parent, &handle);
+        handle
+    }
+
+    /// Creates the controller of `handle` now, or once the environment exists.
+    fn start(&self, parent: HWND, handle: &PageHandle) {
         enum Next {
             Start(ICoreWebView2Environment),
             Waiting,
@@ -123,6 +129,20 @@ impl EngineHost {
             Next::Waiting => {}
             Next::Fail(message) => page::fail(&Rc::downgrade(&handle.inner), message),
         }
+    }
+
+    /// A page for the browser's own errands: nothing it loads is filtered.
+    pub fn create_utility_page(&self, tab: TabId) -> PageHandle {
+        let (sender, parent, private) = {
+            let host = self.inner.borrow();
+            (host.sender.clone(), host.parent, host.private)
+        };
+        let setup = Setup {
+            filter: None,
+            private,
+        };
+        let handle = PageHandle::new(tab, sender, setup, None);
+        self.start(parent, &handle);
         handle
     }
 

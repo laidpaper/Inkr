@@ -52,6 +52,17 @@
 - dailymail.co.uk with the saved real lists: 22 requests refused, page looks intact. The load-time
   budget was not re-measured after these changes.
 
+## Real scriptlets (2026-12-03, ADR-009)
+- `scripts/scriptlets-real.ps1` (downloads): 35 modules (348 KB), `filters.txt` 455 KB,
+  `quick-fixes.txt` 79 KB; 153 resources; `set-constant`, `abort-on-property-read` and
+  `json-prune` take effect before a page's first script; `trusted-set-cookie` is refused.
+- The first navigation of a new page could arrive before the script was registered (about 100 ms
+  that once, about 10 ms later). Navigations the browser starts now register first and navigate
+  from the completion handler. Holding the document request with a deferral instead hangs the
+  page: the registration does not finish meanwhile. Navigations the page starts itself were in time
+  in every try (also across sites), but WebView2 does not promise it.
+- YouTube's and the Daily Mail's front pages load normally. Video ads were not tested.
+
 ## Verification state (2026-12-02)
 - `scripts/p6-smoke.ps1` passes, and so do the tabs, p3, windows, p5 and lifecycle scripts (p3's
   click on the zoom badge moved: the shield now sits between it and the star).

@@ -50,6 +50,9 @@ pub enum EngineEvent {
     BrowsingDataCleared {
         error: Option<String>,
     },
+    /// What the modules read with `read_modules` reported (a JSON message), or why they could not
+    /// be loaded.
+    ModulesRead(Result<String, String>),
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).

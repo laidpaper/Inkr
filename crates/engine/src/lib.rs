@@ -11,6 +11,8 @@ pub use webview2::{
     popup::show_without_activating,
 };
 
+use std::path::Path;
+
 use inkr_core::{ClearRequest, RectI32};
 
 /// One live page (one per tab). Implemented by [`PageHandle`], which queues commands issued before
@@ -37,6 +39,9 @@ pub trait PageView {
     /// Forgets the profile's cookies, caches and so on; ends with
     /// [`EngineEvent::BrowsingDataCleared`].
     fn clear_browsing_data(&self, request: ClearRequest);
+    /// Loads `page` from `folder`, as a web origin of its own, and reports the one message its
+    /// scripts post as [`EngineEvent::ModulesRead`].
+    fn read_modules(&self, folder: &Path, page: &str);
     /// Shows the print preview.
     fn print(&self);
     /// Ends a page element's fullscreen, if there is one.

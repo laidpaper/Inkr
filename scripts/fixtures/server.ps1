@@ -20,6 +20,10 @@ $pages = @{
   "/ads/frame" = "<script>parent.framed=1</script>"
   "/ads/tracker.js" = "window.tracked=1"
   "/ads/app.js" = "window.app=1"
+  # What real uBlock scriptlets should have done before the page's first script ran.
+  "/ubo" = "<!doctype html><head><script>var r=['const='+window.inkrFlag];try{window.inkrTrap;r.push('trap=read')}catch(e){r.push('trap=aborted')}" +
+    "r.push('pruned='+!('ads' in JSON.parse('{`"ads`":1,`"x`":2}')));r.push('cookie='+document.cookie.includes('inkrTrusted'))</script><title>loading</title>" +
+    "<script>addEventListener('load',()=>document.title='ubo '+r.join(' '))</script>"
   # Generic hiding: elements named only by rules for every site, one of them added later.
   "/generic" = "<!doctype html><title>loading</title><style>div{height:40px}</style><div class=generic-ad>a</div><div id=generic-banner>b</div><div class=content>c</div>" +
     "<script>setTimeout(()=>{const d=document.createElement('div');d.className='late-ad';document.body.appendChild(d)},200);" +

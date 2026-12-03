@@ -6,6 +6,7 @@ mod context_menu;
 mod find;
 mod handlers;
 pub mod host;
+mod modules;
 pub mod page;
 pub mod popup;
 mod util;

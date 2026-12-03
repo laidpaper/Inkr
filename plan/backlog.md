@@ -49,7 +49,9 @@ starting it.
 - Import bookmarks from Chrome/Edge (`Bookmarks` JSON; needs a file picker).
 
 ## From P6
-- Real scriptlets and uBlock's lists (waiting on `decisions/ADR-009`); `$redirect` resources.
+- Follow `!#include` in uBlock's `filters.txt` (ten more files; ask the user first); `$redirect`
+  resources; a way to move to a newer uBlock release than the pinned one; refresh `quick-fixes`
+  more often than weekly.
 - Element hiding inside frames.
 - Rename, recolor and delete profiles; a SmartScreen setting; a settings home for "Remove link
   trackers" (P8).

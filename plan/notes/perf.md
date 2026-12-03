@@ -178,6 +178,10 @@ Overhead against the mean of the two baselines: **0.0 %**, i.e. below the run-to
 server, which dominates the load time, and the rules are generated, not EasyList. A heavy real site
 with the real lists has not been measured.
 
+### With uBlock's lists and scriptlets too (2026-12-03)
+Same page, all four lists and the converted scriptlets, 29 loads: 330 ms without, 340 ms with,
+336 ms without again: **2.2 %**.
+
 ### With EasyList and EasyPrivacy (2026-12-03)
 Same local page (`INKR_PERF_LISTS` naming the downloaded lists; `INKR_PERF_LOADS` sets the count):
 
