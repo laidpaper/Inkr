@@ -1,0 +1,4 @@
+# The C runtime is linked into the program, so that an installed Inkr needs no Visual C++
+# redistributable on the user's computer (P8 8.5).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

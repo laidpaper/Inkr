@@ -40,7 +40,7 @@ browser registration, crash/log handling.
 - [x] Handle command line: `inkr.exe <url>` opens URL.
 
 ### 8.5 Packaging
-- [ ] App icon (`.ico`) embedded via `winres`/`embed-resource` build script + version info.
+- [x] App icon (`.ico`) embedded via `winres`/`embed-resource` build script + version info.
 - [ ] Installer: Inno Setup or WiX (`cargo-wix`). Per-user install to
       `%LOCALAPPDATA%\Programs\Inkr` (no admin needed). Start menu shortcut, uninstaller,
       registry entries from 8.4.

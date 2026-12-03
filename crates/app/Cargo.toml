@@ -7,6 +7,9 @@ edition.workspace = true
 name = "inkr"
 path = "src/main.rs"
 
+[build-dependencies]
+embed-resource = "3"
+
 [dependencies]
 inkr-core.workspace = true
 inkr-engine.workspace = true
