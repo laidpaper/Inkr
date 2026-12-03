@@ -22,6 +22,7 @@ enum Command {
     ToggleBlocking,
     ToggleStripTracking,
     ToggleAskWhere,
+    Settings,
 }
 
 /// The toolbar chip and the window title suffix: who this process browses as. Nothing to say for
@@ -103,6 +104,7 @@ impl BrowserWindow {
             "Ask where to save downloads"
         };
         entries.push((item(ask, false), Command::ToggleAskWhere));
+        entries.push((item("Settings", true), Command::Settings));
 
         let (items, commands): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
         let at = point(
@@ -147,6 +149,7 @@ impl BrowserWindow {
             Command::ToggleStripTracking => {
                 shields::set_strips_tracking(cx, !shields::strips_tracking(cx));
             }
+            Command::Settings => self.open_internal(InternalPage::Settings, window, cx),
             Command::ToggleAskWhere => downloads::model(cx).update(cx, |m, cx| {
                 m.set_asks_where(!m.asks_where(), cx);
             }),

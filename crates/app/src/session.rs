@@ -4,16 +4,13 @@
 use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, Global};
-use inkr_core::{SessionSnapshot, WindowSnapshot};
+use inkr_core::{SessionSnapshot, StartupChoice, WindowSnapshot};
 use inkr_storage::queries;
 
-use crate::{app_windows, browser_window::BrowserWindow, data, profile};
+use crate::{app_windows, browser_window::BrowserWindow, data, profile, settings};
 
 /// The key in the database's key-value table.
 const SESSION_KEY: &str = "session";
-/// What to do at start: `"new_tab"`, or anything else (or nothing) to restore. A settings page
-/// comes with P8; until then this is a value in the database.
-const STARTUP_KEY: &str = "startup";
 /// A crash loses at most this much.
 const SAVE_DELAY: Duration = Duration::from_secs(2);
 
@@ -116,15 +113,11 @@ pub enum Startup {
 /// first saved window, more windows open for the others. With nothing to restore, or the startup
 /// setting at "new tab", the first window just opens a new tab.
 pub fn restore_on_startup(cx: &mut App) {
-    let reply = data::storage(cx).call(|conn| {
-        Ok((
-            queries::kv_get(conn, STARTUP_KEY)?,
-            queries::kv_get(conn, SESSION_KEY)?,
-        ))
-    });
+    let chosen = settings::get(cx);
+    let reply = data::storage(cx).call(|conn| queries::kv_get(conn, SESSION_KEY));
     cx.spawn(async move |cx| {
         let saved = match reply.await {
-            Ok((setting, Some(json))) if setting.as_deref() != Some("new_tab") => {
+            Ok(Some(json)) if chosen.startup == StartupChoice::Restore => {
                 SessionSnapshot::from_json(&json)
             }
             Ok(_) => None,
@@ -144,7 +137,10 @@ pub fn restore_on_startup(cx: &mut App) {
             let _ = first.update(cx, |root, window, cx| {
                 if let Ok(view) = root.view().clone().downcast::<BrowserWindow>() {
                     view.update(cx, |view, cx| {
-                        view.finish_startup(first_snapshot, window, cx)
+                        view.finish_startup(first_snapshot, window, cx);
+                        if chosen.startup == StartupChoice::Homepage {
+                            view.go_home(window, cx);
+                        }
                     });
                 }
             });

@@ -12,6 +12,8 @@ pub enum EngineError {
         message: String,
         code: i32,
     },
+    #[error("Windows could not open it (code {0})")]
+    Shell(usize),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }

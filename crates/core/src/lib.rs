@@ -14,6 +14,7 @@ mod lifecycle;
 mod permissions;
 mod profiles;
 mod session;
+mod settings;
 mod shortcuts;
 mod state;
 mod tab;
@@ -44,6 +45,10 @@ pub use profiles::{
     is_profile_id, LaunchOptions, ProfileInfo, Profiles, DEFAULT_PROFILE_ID, PROFILE_COLORS,
 };
 pub use session::{SessionSnapshot, TabSnapshot, WindowSnapshot};
+pub use settings::{
+    next_step, SearchEngine, Settings, StartupChoice, ThemeChoice, DISCARD_MINUTES, LIVE_TABS,
+    SUSPEND_SECONDS,
+};
 pub use shortcuts::{KeyPress, ShortcutKey, BINDINGS as SHORTCUT_BINDINGS};
 pub use state::{BrowserState, NEW_TAB_URL};
 pub use tab::{ClosedTab, Tab, TabId, TabLifecycle};

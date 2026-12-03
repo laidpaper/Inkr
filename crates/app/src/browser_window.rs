@@ -8,7 +8,7 @@ use gpui::{
 };
 use inkr_core::{
     internal_page, is_internal_url,
-    url_input::{host_of, resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
+    url_input::{host_of, resolve, view_source_url},
     zoom_in, zoom_out, zoom_percent, BrowserState, DownloadId, EngineEvent, Fullscreen,
     InternalPage, LifecyclePolicy, RectI32, RequestId, ShortcutKey, Tab, TabEvent, TabId,
     TabLifecycle, WindowSnapshot, DEFAULT_ZOOM, NEW_TAB_URL,
@@ -23,6 +23,7 @@ use inkr_ui::{
     find_bar::FindBar,
     history_page::HistoryPage,
     omnibox::{Omnibox, OmniboxEvent},
+    settings_page::SettingsPage,
     tab_strip::Callback,
     theme::{self, type_scale, PaletteExt as _},
     toolbar::{ProfileChip, Toolbar},
@@ -51,6 +52,7 @@ mod permissions;
 mod popup_menu;
 mod popups;
 mod scriptlets;
+mod settings_page;
 mod shield;
 mod suggest;
 
@@ -82,6 +84,7 @@ pub struct BrowserWindow {
     bookmarks_page: Entity<BookmarksPage>,
     clear_data_page: Entity<ClearDataPage>,
     downloads_page: Entity<DownloadsPage>,
+    settings_page: Entity<SettingsPage>,
     /// The downloads still going that started in this window's tabs.
     running_downloads: Vec<(TabId, DownloadId)>,
     /// Permission requests waiting for the user.
@@ -142,6 +145,8 @@ impl BrowserWindow {
         let clear_data_page = cx.new(|_| ClearDataPage::default());
         let extensions_page = cx.new(|_| ExtensionsPage::default());
         let downloads_page = cx.new(|_| DownloadsPage::default());
+        let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
+        let settings = crate::settings::model(cx);
         let auth_form = cx.new(|cx| AuthForm::new(window, cx));
         let download_model = crate::downloads::model(cx);
         let focus_handle = cx.focus_handle();
@@ -192,6 +197,10 @@ impl BrowserWindow {
             cx.subscribe(&clear_data_page, Self::on_clear_data_event),
             cx.subscribe_in(&extensions_page, window, Self::on_extensions_event),
             cx.subscribe_in(&auth_form, window, Self::on_auth_form),
+            cx.subscribe_in(&settings_page, window, Self::on_settings_event),
+            cx.observe_in(&settings, window, |this, _, window, cx| {
+                this.settings_changed(window, cx)
+            }),
             cx.subscribe_in(&downloads_page, window, |this, _, action, window, cx| {
                 this.download_action(*action, window, cx)
             }),
@@ -257,6 +266,7 @@ impl BrowserWindow {
             clear_data_page,
             extensions_page,
             downloads_page,
+            settings_page: settings_page.clone(),
             running_downloads: Vec::new(),
             asks: Vec::new(),
             blocked_popups: HashMap::new(),
@@ -274,7 +284,7 @@ impl BrowserWindow {
             last_reported: None,
             finding: None,
             searched_at: None,
-            lifecycle_policy: crate::lifecycle_policy(),
+            lifecycle_policy: crate::lifecycle_policy(cx),
             fullscreen: Fullscreen::default(),
             window_is_fullscreen: false,
             hovered_tab: None,
@@ -555,9 +565,9 @@ impl BrowserWindow {
         match event {
             OmniboxEvent::Submit(text) => {
                 // A suggestion picked with the arrow keys wins over the text.
-                let url = self
-                    .selected_suggestion()
-                    .unwrap_or_else(|| resolve(text, DEFAULT_SEARCH_TEMPLATE));
+                let url = self.selected_suggestion().unwrap_or_else(|| {
+                    resolve(text, crate::settings::get(cx).search_engine.template())
+                });
                 self.close_suggestions(cx);
                 if !url.is_empty() {
                     self.navigate_active(url, window, cx);
@@ -625,6 +635,17 @@ impl BrowserWindow {
         self.sync_chrome(window, cx);
     }
 
+    /// Alt+Home: the homepage, or the new-tab page if there is none.
+    pub(crate) fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let home = crate::settings::get(cx).homepage;
+        let url = if home.is_empty() {
+            NEW_TAB_URL.to_owned()
+        } else {
+            home
+        };
+        self.navigate_active(url, window, cx);
+    }
+
     /// An internal page is in front: fill it with fresh data.
     fn after_internal_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = self
@@ -635,6 +656,7 @@ impl BrowserWindow {
             Some(InternalPage::History) => self.refresh_history(window, cx),
             Some(InternalPage::Extensions) => self.refresh_extensions(window, cx),
             Some(InternalPage::Downloads) => self.refresh_downloads_page(cx),
+            Some(InternalPage::Settings) => self.refresh_settings_page(cx),
             Some(InternalPage::Bookmarks) => self.refresh_bookmarks_page(cx),
             Some(InternalPage::ClearData) => {
                 self.clear_data_page.update(cx, |page, cx| page.reset(cx))
@@ -1002,6 +1024,7 @@ impl Render for BrowserWindow {
             match internal_page(&tab.url) {
                 Some(InternalPage::History) => self.history_page.clone().into_any_element(),
                 Some(InternalPage::Downloads) => self.downloads_page.clone().into_any_element(),
+                Some(InternalPage::Settings) => self.settings_page.clone().into_any_element(),
                 Some(InternalPage::Extensions) => self.extensions_page.clone().into_any_element(),
                 Some(InternalPage::Bookmarks) => self.bookmarks_page.clone().into_any_element(),
                 Some(InternalPage::ClearData) => self.clear_data_page.clone().into_any_element(),
@@ -1116,6 +1139,10 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &OpenBookmarkManager, window, cx| {
                 this.open_internal(InternalPage::Bookmarks, window, cx)
             }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.open_internal(InternalPage::Settings, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &GoHome, window, cx| this.go_home(window, cx)))
             .on_action(cx.listener(|this, _: &OpenClearData, window, cx| {
                 this.open_internal(InternalPage::ClearData, window, cx)
             }))

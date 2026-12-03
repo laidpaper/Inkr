@@ -45,7 +45,9 @@ function Start-App($name, $exe = (Join-Path $Repo "target\debug\inkr.exe")) {
   $script:log = Join-Path $OutDir "$name-$PID.log"
   $script:commands = Join-Path $OutDir "$name-$PID.commands"
   Set-Content -Path $script:commands -Value $null -Encoding ascii
-  $env:INKR_THEME = "light"
+  # Light unless a script says otherwise (`$script:theme = ""` leaves it to the settings).
+  if ($null -eq $script:theme) { $script:theme = "light" }
+  $env:INKR_THEME = $script:theme
   $env:INKR_TEST_COMMANDS = $script:commands
   $env:RUST_LOG = "info,inkr=debug,inkr_engine=debug"
   # Scripted runs keep their own data (history, session, ...) apart from the user's; a script that

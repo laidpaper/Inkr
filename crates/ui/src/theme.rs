@@ -1,11 +1,11 @@
 //! "Paper & Ink" design tokens (plan/design/design-spec.md) and how they are applied to
 //! gpui-component's theme. This is the only file with color literals.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use gpui::{px, rgb, rgba, App, Global, Hsla, Window, WindowAppearance};
 use gpui_component::Theme;
-use inkr_core::PROFILE_COLORS;
+use inkr_core::{ThemeChoice, PROFILE_COLORS};
 
 /// Font families (bundled, see `fonts.rs`). If loading ever fails, GPUI falls back to a system
 /// font; the spec's fallbacks are Segoe UI (sans) and Georgia (serif).
@@ -191,6 +191,27 @@ fn palette_for(appearance: WindowAppearance) -> Palette {
     }
 }
 
+/// The theme the settings ask for: 0 as the system, 1 light, 2 dark.
+static CHOICE: AtomicU8 = AtomicU8::new(0);
+
+/// Sets the theme the user chose. Takes effect at the next [`apply`].
+pub fn set_choice(choice: ThemeChoice) {
+    let code = match choice {
+        ThemeChoice::System => 0,
+        ThemeChoice::Light => 1,
+        ThemeChoice::Dark => 2,
+    };
+    CHOICE.store(code, Ordering::Relaxed);
+}
+
+fn chosen_appearance() -> Option<WindowAppearance> {
+    match CHOICE.load(Ordering::Relaxed) {
+        1 => Some(WindowAppearance::Light),
+        2 => Some(WindowAppearance::Dark),
+        _ => None,
+    }
+}
+
 /// `Hsla` with lightness shifted by `delta` (used for accent hover/pressed).
 fn shift_lightness(color: Hsla, delta: f32) -> Hsla {
     Hsla {
@@ -220,6 +241,10 @@ fn forced_appearance() -> Option<WindowAppearance> {
     if is_private() {
         return Some(WindowAppearance::Dark);
     }
+    developer_appearance().or_else(chosen_appearance)
+}
+
+fn developer_appearance() -> Option<WindowAppearance> {
     match std::env::var("INKR_THEME")
         .ok()?
         .to_ascii_lowercase()

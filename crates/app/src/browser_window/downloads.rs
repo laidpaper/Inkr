@@ -51,7 +51,7 @@ impl BrowserWindow {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let Some(folder) = downloads::folder() else {
+        let Some(folder) = downloads::folder(cx) else {
             tracing::warn!("there is no Downloads folder; the engine's choice is used");
             self.start_download(tab, id, url, suggested.to_owned(), total, cx);
             return;

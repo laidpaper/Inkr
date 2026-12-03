@@ -37,6 +37,8 @@ gpui::actions!(
         NewWindow,
         NewPrivateWindow,
         OpenClearData,
+        OpenSettings,
+        GoHome,
         OpenDownloads,
         ToggleFullscreen,
     ]

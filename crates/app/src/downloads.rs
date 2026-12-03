@@ -7,7 +7,7 @@ use gpui::{App, AppContext as _, Context, Entity, Global};
 use inkr_core::{DownloadEvent, DownloadId, DownloadItem, DownloadState};
 use inkr_storage::{queries, DownloadRecord};
 
-use crate::{data, profile};
+use crate::{data, profile, settings};
 
 /// Set to "1" when the user wants to be asked where each download goes.
 const ASK_KEY: &str = "ask_download_location";
@@ -71,13 +71,17 @@ pub fn model(cx: &App) -> Entity<Downloads> {
     cx.global::<Handle>().0.clone()
 }
 
-/// Where downloads go: the system's Downloads folder. A scripted run names its own.
-pub fn folder() -> Option<PathBuf> {
+/// Where downloads go: the folder chosen in the settings, else the system's. A scripted run names
+/// its own.
+pub fn folder(cx: &App) -> Option<PathBuf> {
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if let Some(dir) = std::env::var_os("INKR_DOWNLOAD_DIR") {
         return Some(dir.into());
     }
-    dirs::download_dir()
+    settings::get(cx)
+        .download_folder
+        .map(PathBuf::from)
+        .or_else(dirs::download_dir)
 }
 
 fn from_record(r: DownloadRecord) -> DownloadItem {

@@ -12,6 +12,7 @@ mod perf;
 mod permissions;
 mod profile;
 mod session;
+mod settings;
 mod shields;
 mod site_zoom;
 #[cfg(any(debug_assertions, feature = "test-hook"))]
@@ -68,6 +69,7 @@ fn main() {
             perf::stage("platform_ready");
             data::init(cx);
             profile::init(cx);
+            settings::init(cx);
             downloads::init(cx);
             bookmarks::init(cx);
             session::init(cx);
@@ -108,11 +110,11 @@ fn main() {
         });
 }
 
-/// How the app treats background tabs. Settings will own this (P8); until then the defaults of
-/// `LifecyclePolicy`, which scripted runs may shorten so they need not wait 15 minutes.
-fn lifecycle_policy() -> inkr_core::LifecyclePolicy {
+/// How the app treats background tabs: as the settings say, which scripted runs may shorten so
+/// they need not wait 15 minutes.
+fn lifecycle_policy(cx: &App) -> inkr_core::LifecyclePolicy {
     #[allow(unused_mut)]
-    let mut policy = inkr_core::LifecyclePolicy::default();
+    let mut policy = settings::get(cx).policy();
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     test_hook::override_policy(&mut policy);
     policy

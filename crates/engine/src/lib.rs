@@ -11,6 +11,7 @@ pub use webview2::{
     page::PageHandle,
     permissions,
     popup::show_without_activating,
+    shell::open_default_apps_settings,
 };
 
 use std::path::Path;

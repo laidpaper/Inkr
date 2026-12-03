@@ -6,13 +6,14 @@ browser registration, crash/log handling.
 ## Tasks
 
 ### 8.1 Settings
-- [ ] Settings stored as JSON in `kv` (per profile) + typed `core::settings::Settings` with
+- [x] Settings stored as JSON in `kv` (per profile) + typed `core::settings::Settings` with
       defaults and serde.
-- [ ] GPUI internal settings page (Ctrl+,): General (startup behavior, default search engine,
+- [x] GPUI internal settings page (Ctrl+,): General (startup behavior, default search engine,
       homepage), Appearance (theme light/dark/system, tab strip position — vertical tabs is a
       backlog item), Privacy (ad-block on/off, filter lists, tracking params, clear data),
       Performance (suspend/discard timers, max live tabs), Downloads (folder, ask).
-- [ ] Changes apply live where possible.
+- [x] Changes apply live where possible.
+      _Filter lists apply at the next start; the rest at once (`decisions/ADR-012`)._
 
 ### 8.2 Custom title bar
 > **Moved to P1 (task 1.8) by ADR-005.** Only the nice-to-have below stays here.

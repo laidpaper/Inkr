@@ -18,7 +18,7 @@ use inkr_core::{
 };
 use inkr_storage::queries;
 
-use crate::{data, extensions, profile};
+use crate::{data, extensions, profile, settings};
 
 const STRIP_KEY: &str = "strip_tracking_params";
 /// Set to "1" when the user switched blocking off altogether.
@@ -79,7 +79,8 @@ struct Shields(Rc<Filter>);
 impl Global for Shields {}
 
 /// The filter lists of this run and where they are kept.
-fn config() -> Option<Config> {
+/// `off` names the lists the user switched off.
+fn config(off: &[String]) -> Option<Config> {
     // Scripted runs never download anything: they bring their own list files, if any.
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if data::profile_overridden() {
@@ -92,10 +93,12 @@ fn config() -> Option<Config> {
         });
     }
     let dir = data::root()?.join("filters");
+    let mut sources = inkr_blocker::default_sources();
+    sources.retain(|s| !off.contains(&s.name));
     Some(Config {
         resources: Some(inkr_blocker::resources_path(&dir)),
         download_scriptlets: true,
-        sources: inkr_blocker::default_sources(),
+        sources,
         dir,
     })
 }
@@ -103,7 +106,7 @@ fn config() -> Option<Config> {
 /// Starts loading the filters (which happens on its own thread) and reads the profile's choices.
 /// Call once, after [`data::init`].
 pub fn init(cx: &mut App) {
-    let blocker = match config() {
+    let blocker = match config(&settings::get(cx).lists_off) {
         Some(config) => Blocker::start(config),
         None => Blocker::disabled(),
     };

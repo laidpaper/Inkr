@@ -15,6 +15,7 @@ pub mod history_page;
 pub mod icons;
 pub mod notice_bar;
 pub mod omnibox;
+pub mod settings_page;
 pub mod suggestion_list;
 pub mod tab_layout;
 pub mod tab_strip;

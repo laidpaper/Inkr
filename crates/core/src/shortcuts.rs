@@ -33,6 +33,8 @@ pub enum ShortcutKey {
     NewWindow,
     NewPrivateWindow,
     ClearData,
+    Settings,
+    Home,
     Downloads,
 }
 
@@ -72,6 +74,8 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::NewWindow, &["ctrl-n"]),
     (ShortcutKey::NewPrivateWindow, &["ctrl-shift-n"]),
     (ShortcutKey::ClearData, &["ctrl-shift-delete"]),
+    (ShortcutKey::Settings, &["ctrl-,"]),
+    (ShortcutKey::Home, &["alt-home"]),
     (ShortcutKey::Downloads, &["ctrl-j"]),
 ];
 
@@ -99,6 +103,8 @@ fn key_name(vk: u32) -> Option<String> {
         0x22 => "pagedown".to_owned(),
         0x25 => "left".to_owned(),
         0x27 => "right".to_owned(),
+        0x24 => "home".to_owned(),
+        0xBC => ",".to_owned(),
         0x2E => "delete".to_owned(),
         0x6B => "+".to_owned(),
         0x6D | 0xBD => "-".to_owned(),
@@ -178,6 +184,8 @@ impl ShortcutKey {
                 | K::NewWindow
                 | K::NewPrivateWindow
                 | K::ClearData
+                | K::Settings
+                | K::Home
                 | K::Downloads
                 | K::Fullscreen
         )
@@ -242,6 +250,9 @@ mod tests {
             (0xBD, "c", Some(K::ZoomOut)),      // Ctrl+-
             (0x30, "c", Some(K::ZoomReset)),    // Ctrl+0
             (0x7A, "", Some(K::Fullscreen)),    // F11
+            (0xBC, "c", Some(K::Settings)),     // Ctrl+,
+            (0x24, "a", Some(K::Home)),         // Alt+Home
+            (0x24, "", None),                   // Home stays with the page
             (0x2E, "cs", Some(K::ClearData)),   // Ctrl+Shift+Delete
             (0x2E, "s", None),                  // Shift+Delete stays with the page
             // Not shortcuts: plain typing, missing or extra modifiers, AltGr, unknown keys.

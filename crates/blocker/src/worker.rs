@@ -1,7 +1,7 @@
 //! The blocker handle and the thread behind it.
 
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         mpsc::{self, RecvTimeoutError},
         Arc, PoisonError, RwLock,
@@ -157,8 +157,10 @@ fn publish(config: &Config, shared: &Shared, mut matcher: Matcher) {
     *shared.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(matcher));
 }
 
-fn cache_path(dir: &Path) -> PathBuf {
-    dir.join("engine.dat")
+/// Named after the lists in it, so that choosing others does not load the old engine.
+fn cache_path(config: &Config) -> PathBuf {
+    let names: Vec<&str> = config.sources.iter().map(|s| s.name.as_str()).collect();
+    config.dir.join(format!("engine-{}.dat", names.join("+")))
 }
 
 fn run(config: &Config, shared: &Shared, messages: &mpsc::Receiver<Message>) {
@@ -187,7 +189,7 @@ fn run(config: &Config, shared: &Shared, messages: &mpsc::Receiver<Message>) {
 /// Publishes the cached engine, if there is a readable one.
 fn load_cache(config: &Config, shared: &Shared) {
     let started = Instant::now();
-    let Ok(data) = std::fs::read(cache_path(&config.dir)) else {
+    let Ok(data) = std::fs::read(cache_path(config)) else {
         return;
     };
     if let Some(matcher) = Matcher::deserialize(&data) {
@@ -236,7 +238,7 @@ fn refresh(config: &Config, shared: &Shared, now: SystemTime) -> bool {
 
     let paths: Vec<PathBuf> = config.sources.iter().map(|s| s.path(&config.dir)).collect();
     let newest_list = paths.iter().filter_map(|p| lists::modified(p)).max();
-    let cached = lists::modified(&cache_path(&config.dir));
+    let cached = lists::modified(&cache_path(config));
     let have_engine = shared
         .read()
         .unwrap_or_else(PoisonError::into_inner)
@@ -277,7 +279,7 @@ fn compile(config: &Config, shared: &Shared, paths: &[PathBuf]) {
         started.elapsed().as_secs_f64() * 1000.0,
         texts.len()
     );
-    if let Err(e) = lists::write_atomically(&cache_path(&config.dir), &data) {
+    if let Err(e) = lists::write_atomically(&cache_path(config), &data) {
         tracing::warn!(error = %e, "could not cache the filter engine");
     }
 }
@@ -342,7 +344,7 @@ pub(crate) mod tests {
             .is_some_and(|s| s.contains(".ad{display:none!important}")));
         drop(first);
         // The cache is written after the engine is published.
-        let cache = cache_path(&config.dir);
+        let cache = cache_path(&config);
         let deadline = Instant::now() + Duration::from_secs(20);
         while !cache.is_file() {
             assert!(Instant::now() < deadline, "no cache");
