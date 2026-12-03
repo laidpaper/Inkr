@@ -48,9 +48,9 @@ browser registration, crash/log handling.
 - [ ] Code signing (later; note SmartScreen will warn for unsigned installers).
 
 ### 8.6 Reliability
-- [ ] Panic hook writes a crash log (`%LOCALAPPDATA%\Inkr\crashes\`) before abort.
-- [ ] Rolling log files capped at ~10 MB total.
-- [ ] Auto-update: backlog (e.g. check GitHub releases JSON, download installer) — not in M4.
+- [x] Panic hook writes a crash log (`%LOCALAPPDATA%\Inkr\crashes\`) before abort.
+- [x] Rolling log files capped at ~10 MB total.
+- [x] Auto-update: backlog (e.g. check GitHub releases JSON, download installer) — not in M4.
 
 ### 8.7 Final pass
 - [ ] Re-run P4 measurements on release build; update `perf.md`.
