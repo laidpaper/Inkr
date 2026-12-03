@@ -13,7 +13,7 @@ pub use webview2::{
 
 use std::path::Path;
 
-use inkr_core::{ClearRequest, RectI32};
+use inkr_core::{ClearRequest, ExtensionOp, RectI32};
 
 /// One live page (one per tab). Implemented by [`PageHandle`], which queues commands issued before
 /// the page exists and replays them in order once it does.
@@ -39,6 +39,9 @@ pub trait PageView {
     /// Forgets the profile's cookies, caches and so on; ends with
     /// [`EngineEvent::BrowsingDataCleared`].
     fn clear_browsing_data(&self, request: ClearRequest);
+    /// Lists, adds, switches or removes the profile's extensions; ends with
+    /// [`EngineEvent::Extensions`].
+    fn manage_extensions(&self, op: ExtensionOp);
     /// Loads `page` from `folder`, as a web origin of its own, and reports the one message its
     /// scripts post as [`EngineEvent::ModulesRead`].
     fn read_modules(&self, folder: &Path, page: &str);

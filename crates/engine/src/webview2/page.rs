@@ -10,7 +10,7 @@ use std::{
 };
 
 use futures::channel::mpsc::UnboundedSender;
-use inkr_core::{ClearRequest, EngineEvent, PageFilter, RectI32, TabEvent, TabId};
+use inkr_core::{ClearRequest, EngineEvent, ExtensionOp, PageFilter, RectI32, TabEvent, TabId};
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler,
     ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler,
@@ -21,7 +21,7 @@ use windows::{
 };
 
 use super::{
-    blocking, clear_data,
+    blocking, clear_data, extensions,
     find::Finder,
     handlers::{self, Tokens},
     modules,
@@ -107,6 +107,7 @@ enum Cmd {
     SetMuted(bool),
     Suspend,
     ClearData(ClearRequest),
+    Extensions(ExtensionOp),
     ReadModules(PathBuf, String),
     Focus,
 }
@@ -255,6 +256,9 @@ impl PageView for PageHandle {
     fn clear_browsing_data(&self, request: ClearRequest) {
         self.send(Cmd::ClearData(request));
     }
+    fn manage_extensions(&self, op: ExtensionOp) {
+        self.send(Cmd::Extensions(op));
+    }
     fn read_modules(&self, folder: &Path, page: &str) {
         self.send(Cmd::ReadModules(folder.to_owned(), page.to_owned()));
     }
@@ -354,6 +358,10 @@ fn run(page: &Live, cmd: Cmd) {
             Cmd::Suspend => suspend(webview, tab, sender),
             Cmd::ReadModules(folder, page) => {
                 modules::read(webview, folder, page, tab, sender);
+                Ok(())
+            }
+            Cmd::Extensions(op) => {
+                extensions::run(webview, op.clone(), tab, sender);
                 Ok(())
             }
             Cmd::ClearData(request) => {

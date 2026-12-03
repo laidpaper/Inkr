@@ -375,6 +375,7 @@ impl BrowserState {
             EngineEvent::NewWindowRequested { .. }
             | EngineEvent::BrowsingDataCleared { .. }
             | EngineEvent::ModulesRead(_)
+            | EngineEvent::Extensions(_)
             | EngineEvent::CloseRequested
             | EngineEvent::OpenLinkInNewTab(_)
             | EngineEvent::FindResult { .. }

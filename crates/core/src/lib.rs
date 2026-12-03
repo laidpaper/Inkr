@@ -3,6 +3,7 @@
 mod clear_data;
 mod datefmt;
 mod events;
+mod extension;
 mod filtering;
 mod fullscreen;
 mod geometry;
@@ -21,6 +22,10 @@ pub use datefmt::{
     civil_from_days, day_label, day_start_ms, days_from_civil, local_day, time_label,
 };
 pub use events::{EngineEvent, TabEvent};
+pub use extension::{
+    ExtensionEntry, ExtensionOp, ExtensionOutcome, ExtensionRecord, ExtensionRecords, Manifest,
+    BUILT_IN_EXTENSIONS,
+};
 pub use filtering::{PageFilter, ResourceKind};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;

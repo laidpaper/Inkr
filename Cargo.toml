@@ -27,6 +27,8 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures = "0.3"
 dirs = "6"
+# Reading extension archives (deflate only).
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # GPUI is very slow in pure debug builds; optimize dependencies even in dev.
 [profile.dev.package."*"]

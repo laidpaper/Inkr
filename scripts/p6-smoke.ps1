@@ -174,7 +174,7 @@ try {
   "--- the switch for blocking as a whole"
   Send-Key "go $base/ads"
   Check "blocked to begin with" (WaitTitle "^ads script=0 image=0 frame=0 box=0" 20)
-  Open-MenuRow 8 3   # Block ads and trackers
+  Open-MenuRow 9 3   # Block ads and trackers
   Check "switched off, the page reloads with everything on it" (WaitTitle "^ads script=1 image=1 frame=1 box=80" 20)
   Send-Key "go $base/scriptlet"
   Check "scriptlets are off too" (WaitTitle "^scriptlet early=0" 20)
@@ -192,7 +192,7 @@ try {
   Start-Sleep -Seconds 1
   Check "tracking parameters are left alone unless asked for" ((Dump) -match "/two\?utm_source=x")
   Check "the shield starts again from nothing" ((ShieldState) -match "blocked: 0")
-  Open-MenuRow 9 3   # the last row: Remove link trackers
+  Open-MenuRow 10 3   # the last row: Remove link trackers
   Start-Sleep -Milliseconds 500
   Send-Key "go $base/who?utm_source=x&fbclid=y&keep=1"
   Check "once asked, the page loads" (WaitTitle "^who " 15)

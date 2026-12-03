@@ -17,6 +17,7 @@ use inkr_engine::{EngineHost, EngineOptions, PageHandle, PageView as _};
 use inkr_ui::{
     bookmarks_page::BookmarksPage,
     clear_data_page::ClearDataPage,
+    extensions_page::ExtensionsPage,
     find_bar::FindBar,
     history_page::HistoryPage,
     omnibox::{Omnibox, OmniboxEvent},
@@ -36,6 +37,7 @@ use crate::{
 mod app_menu;
 mod bookmarks;
 mod clear_data;
+mod extensions;
 mod find;
 mod fullscreen;
 mod history;
@@ -72,6 +74,10 @@ pub struct BrowserWindow {
     bookmarks: Entity<crate::bookmarks::Bookmarks>,
     bookmarks_page: Entity<BookmarksPage>,
     clear_data_page: Entity<ClearDataPage>,
+    extensions_page: Entity<ExtensionsPage>,
+    /// The extension operation under way, and how many there have been.
+    extension_op: Option<extensions::Running>,
+    extension_ops: u64,
     /// The page that is converting downloaded scriptlets, while it does.
     converting: Option<PageHandle>,
     /// The page that is clearing browsing data, while it does.
@@ -114,6 +120,7 @@ impl BrowserWindow {
         let bookmarks = bookmarks::model(cx);
         let bookmarks_page = cx.new(|cx| BookmarksPage::new(window, cx));
         let clear_data_page = cx.new(|_| ClearDataPage::default());
+        let extensions_page = cx.new(|_| ExtensionsPage::default());
         let focus_handle = cx.focus_handle();
 
         let blank = || {
@@ -160,6 +167,7 @@ impl BrowserWindow {
             cx.subscribe_in(&history_page, window, Self::on_history_event),
             cx.subscribe_in(&bookmarks_page, window, Self::on_bookmarks_page_event),
             cx.subscribe(&clear_data_page, Self::on_clear_data_event),
+            cx.subscribe_in(&extensions_page, window, Self::on_extensions_event),
             cx.observe_in(&bookmarks, window, |this, _, window, cx| {
                 this.bookmarks_changed(window, cx)
             }),
@@ -215,6 +223,9 @@ impl BrowserWindow {
             bookmarks,
             bookmarks_page,
             clear_data_page,
+            extensions_page,
+            extension_op: None,
+            extension_ops: 0,
             converting: None,
             clearing: None,
             suggest: Default::default(),
@@ -307,6 +318,7 @@ impl BrowserWindow {
         }
         self.pages.clear();
         self.stop_converting();
+        self.stop_extension_op();
         if let Some(page) = self.clearing.take() {
             page.close();
         }
@@ -332,6 +344,10 @@ impl BrowserWindow {
 
     fn on_tab_event(&mut self, event: TabEvent, window: &mut Window, cx: &mut Context<Self>) {
         let TabEvent { tab, event } = event;
+        if tab == extensions::EXTENSIONS_PAGE {
+            self.on_extension_engine_event(event, cx);
+            return;
+        }
         if tab == scriptlets::CONVERTING_PAGE {
             self.on_converting_event(event, cx);
             return;
@@ -543,6 +559,7 @@ impl BrowserWindow {
             .and_then(|tab| internal_page(&tab.url));
         match page {
             Some(InternalPage::History) => self.refresh_history(window, cx),
+            Some(InternalPage::Extensions) => self.refresh_extensions(window, cx),
             Some(InternalPage::Bookmarks) => self.refresh_bookmarks_page(cx),
             Some(InternalPage::ClearData) => {
                 self.clear_data_page.update(cx, |page, cx| page.reset(cx))
@@ -905,6 +922,7 @@ impl Render for BrowserWindow {
             // Pages of the browser itself are drawn by GPUI: there is no web page behind them.
             match internal_page(&tab.url) {
                 Some(InternalPage::History) => self.history_page.clone().into_any_element(),
+                Some(InternalPage::Extensions) => self.extensions_page.clone().into_any_element(),
                 Some(InternalPage::Bookmarks) => self.bookmarks_page.clone().into_any_element(),
                 Some(InternalPage::ClearData) => self.clear_data_page.clone().into_any_element(),
                 None => message_page(

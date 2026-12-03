@@ -17,6 +17,7 @@ enum Command {
     History,
     Bookmarks,
     ClearData,
+    Extensions,
     ToggleBlocking,
     ToggleStripTracking,
 }
@@ -80,6 +81,7 @@ impl BrowserWindow {
         entries.push((item("History", true), Command::History));
         entries.push((item("Bookmarks", false), Command::Bookmarks));
         entries.push((item("Clear browsing data", false), Command::ClearData));
+        entries.push((item("Extensions", false), Command::Extensions));
         let blocking = if shields::is_on(cx) {
             "✓ Block ads and trackers"
         } else {
@@ -130,6 +132,7 @@ impl BrowserWindow {
             Command::History => self.open_internal(InternalPage::History, window, cx),
             Command::Bookmarks => self.open_internal(InternalPage::Bookmarks, window, cx),
             Command::ClearData => self.open_internal(InternalPage::ClearData, window, cx),
+            Command::Extensions => self.open_internal(InternalPage::Extensions, window, cx),
             Command::ToggleBlocking => self.set_blocking(!shields::is_on(cx), window, cx),
             Command::ToggleStripTracking => {
                 shields::set_strips_tracking(cx, !shields::strips_tracking(cx));

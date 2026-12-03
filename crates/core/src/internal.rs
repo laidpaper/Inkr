@@ -8,13 +8,15 @@ pub enum InternalPage {
     History,
     Bookmarks,
     ClearData,
+    Extensions,
 }
 
 impl InternalPage {
-    pub const ALL: [InternalPage; 3] = [
+    pub const ALL: [InternalPage; 4] = [
         InternalPage::History,
         InternalPage::Bookmarks,
         InternalPage::ClearData,
+        InternalPage::Extensions,
     ];
 
     pub fn url(self) -> &'static str {
@@ -22,6 +24,7 @@ impl InternalPage {
             InternalPage::History => "inkr://history",
             InternalPage::Bookmarks => "inkr://bookmarks",
             InternalPage::ClearData => "inkr://clear-data",
+            InternalPage::Extensions => "inkr://extensions",
         }
     }
 
@@ -31,6 +34,7 @@ impl InternalPage {
             InternalPage::History => "History",
             InternalPage::Bookmarks => "Bookmarks",
             InternalPage::ClearData => "Clear browsing data",
+            InternalPage::Extensions => "Extensions",
         }
     }
 }

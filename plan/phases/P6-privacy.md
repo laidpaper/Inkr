@@ -68,6 +68,10 @@ windows, clear browsing data.
       _Left on; the setting itself waits for the settings page (P8)._
 - [x] Tracking-param stripping on navigation (`utm_*`, `fbclid`, `gclid`) — optional setting.
 
+### 6.9 Browser extensions (added 2026-12-03)
+- [x] `inkr://extensions`: add from a `.zip` or folder, switch, remove, open settings
+      (`decisions/ADR-010`); an ad-blocking extension replaces Inkr's own blocking while on.
+
 ## Acceptance
 - [x] Ad-heavy news site loads with ads blocked; shield shows count; toggling off shows ads.
 - [x] Second launch loads filter engine from cache (< 50 ms, logged).

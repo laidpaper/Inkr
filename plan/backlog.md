@@ -49,6 +49,8 @@ starting it.
 - Import bookmarks from Chrome/Edge (`Bookmarks` JSON; needs a file picker).
 
 ## From P6
+- Extensions (ADR-010): a toolbar popup for extensions; updating one in place (today: remove, add the
+  newer file); whether they run in private windows; what allowing them costs at startup.
 - Follow `!#include` in uBlock's `filters.txt` (ten more files; ask the user first); `$redirect`
   resources; a way to move to a newer uBlock release than the pinned one; refresh `quick-fixes`
   more often than weekly.

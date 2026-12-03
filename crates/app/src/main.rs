@@ -5,6 +5,7 @@ mod app_windows;
 mod bookmarks;
 mod browser_window;
 mod data;
+mod extensions;
 mod keymap;
 mod perf;
 mod profile;
@@ -69,6 +70,7 @@ fn main() {
             session::init(cx);
             site_zoom::init(cx);
             shields::init(cx);
+            extensions::init(cx);
             gpui_component::init(cx);
             inkr_ui::fonts::load(cx);
             if profile::is_private() {

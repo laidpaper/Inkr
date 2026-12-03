@@ -13,6 +13,10 @@
 
   Nothing about you or your browsing is part of these requests.
 
+## Extensions
+Inkr adds only the extensions you choose from your own disk, and never downloads or updates one.
+An extension can read and change the pages you visit, and may make connections of its own.
+
 ## The web engine
 Pages are shown by Microsoft's WebView2 runtime. It keeps Microsoft Defender SmartScreen on (it
 checks addresses against known harmful sites), and what the runtime itself reports to Microsoft

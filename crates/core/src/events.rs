@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{shortcuts::ShortcutKey, tab::TabId};
+use crate::{extension::ExtensionOutcome, shortcuts::ShortcutKey, tab::TabId};
 
 /// An engine event together with the tab it belongs to. This is what travels over the engine ->
 /// UI channel; events for a tab that no longer exists are ignored by the receiver.
@@ -53,6 +53,8 @@ pub enum EngineEvent {
     /// What the modules read with `read_modules` reported (a JSON message), or why they could not
     /// be loaded.
     ModulesRead(Result<String, String>),
+    /// An operation on the profile's extensions finished.
+    Extensions(Result<ExtensionOutcome, String>),
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).

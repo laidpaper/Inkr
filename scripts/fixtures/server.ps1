@@ -9,6 +9,10 @@ function Page($name, $body) {
 }
 
 $pages = @{
+  # Who is blocking: Inkr's test list refuses the tracker, the test extension the app script.
+  "/probe" = "<!doctype html><title>loading</title><script src='/ads/tracker.js'></script><script src='/ads/app.js'></script><script>addEventListener('load',()=>document.title='probe tracker='+(window.tracked?1:0)+' app='+(window.app?1:0))</script>"
+  # Requests to real trackers (only with a real blocking extension).
+  "/trackers" = "<!doctype html><title>loading</title><script>var r={};function t(n,u){fetch(u,{mode:'no-cors',cache:'no-store'}).then(()=>r[n]='loaded',()=>r[n]='blocked')}t('criteo','https://static.criteo.net/js/ld/ld.js');t('score','https://sb.scorecardresearch.com/beacon.js');t('control','https://www.wikipedia.org/favicon.ico');setTimeout(()=>document.title='trackers criteo='+r.criteo+' score='+r.score+' control='+r.control,6000)</script>"
   "/one"  = Page "one"  "<h1>First page</h1><p><a href='/two' style='display:block;width:600px;height:200px;background:#ddd'>second page</a></p>"
   "/two"  = Page "two"  "<h1>Second page</h1>"
   # Clicking anywhere asks for element fullscreen.

@@ -1,7 +1,7 @@
 //! The shield in the address bar and its menu.
 
-use gpui::{point, px, Context, Window};
-use inkr_core::url_input::host_of;
+use gpui::{point, px, Context, Pixels, Point, Window};
+use inkr_core::{url_input::host_of, InternalPage};
 use inkr_engine::PageView as _;
 use inkr_ui::{context_menu::MenuItem, omnibox::Shield, theme::metrics};
 
@@ -14,7 +14,9 @@ impl BrowserWindow {
         let tab = self.state.active_tab()?;
         let host = host_of(&tab.url)?;
         Some(Shield {
-            on: shields::is_on(cx) && shields::enabled_for(cx, &host),
+            on: shields::is_on(cx)
+                && !shields::extension_blocks(cx)
+                && shields::enabled_for(cx, &host),
             blocked: tab.blocked,
         })
     }
@@ -30,6 +32,10 @@ impl BrowserWindow {
         let Some(shield) = self.shield_state(cx) else {
             return;
         };
+        if shields::extension_blocks(cx) {
+            self.open_handed_over_menu(window, cx);
+            return;
+        }
         let Some(host) = self.state.active_tab().and_then(|t| host_of(&t.url)) else {
             return;
         };
@@ -62,11 +68,7 @@ impl BrowserWindow {
                 separator_before: true,
             },
         ];
-        let pill = self.omnibox.read(cx).bounds();
-        let at = point(
-            pill.origin.x + pill.size.width - px(metrics::MENU_WIDTH),
-            pill.origin.y + pill.size.height + px(6.),
-        );
+        let at = self.shield_menu_position(cx);
         let turn_on = !shield.on;
         self.open_popup_menu(at, items, window, cx, move |this, _, window, cx| {
             if everywhere {
@@ -76,6 +78,34 @@ impl BrowserWindow {
                 this.set_blocking(true, window, cx);
             }
         });
+    }
+
+    /// The shield's menu while an extension does the blocking.
+    fn open_handed_over_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items = vec![
+            MenuItem {
+                label: "An extension blocks ads".into(),
+                enabled: false,
+                separator_before: false,
+            },
+            MenuItem {
+                label: "Manage extensions".into(),
+                enabled: true,
+                separator_before: true,
+            },
+        ];
+        let at = self.shield_menu_position(cx);
+        self.open_popup_menu(at, items, window, cx, |this, _, window, cx| {
+            this.open_internal(InternalPage::Extensions, window, cx);
+        });
+    }
+
+    fn shield_menu_position(&self, cx: &Context<Self>) -> Point<Pixels> {
+        let pill = self.omnibox.read(cx).bounds();
+        point(
+            pill.origin.x + pill.size.width - px(metrics::MENU_WIDTH),
+            pill.origin.y + pill.size.height + px(6.),
+        )
     }
 
     /// The switch for blocking as a whole.

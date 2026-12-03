@@ -57,6 +57,8 @@ enum Command {
     /// `go <url>`: the active tab navigates, as after Enter in the address bar. For tests of
     /// other things than typing, which a desktop nobody looks at sometimes garbles.
     Go(String),
+    /// `ext <path>`: adds the extension at `path`, as after choosing it in the file dialog.
+    AddExtension(String),
     /// `key <keystroke>`: any keystroke, sent to the window as typed (`key shift-delete`). The
     /// modifiers cannot be posted as messages: GPUI reads them from the real keyboard.
     Typed(gpui::Keystroke),
@@ -65,6 +67,9 @@ enum Command {
 fn parse(text: &str) -> Option<Command> {
     if text == "dump" {
         return Some(Command::Dump);
+    }
+    if let Some(path) = text.strip_prefix("ext ") {
+        return Some(Command::AddExtension(path.trim().to_owned()));
     }
     if let Some(url) = text.strip_prefix("go ") {
         return Some(Command::Go(url.trim().to_owned()));
@@ -125,6 +130,7 @@ fn run(line: &str, cx: &mut App) {
                 Command::OpenInBackground(url) => this.open_in_background(&url, window, cx),
                 Command::Restore(url) => this.restore_tab(&url, cx),
                 Command::Go(url) => this.navigate_active(url, window, cx),
+                Command::AddExtension(path) => this.add_extension(path.into(), window, cx),
                 Command::Dump => this.dump_state(window, cx),
                 Command::Typed(_) => {}
             });

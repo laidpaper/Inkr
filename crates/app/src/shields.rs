@@ -14,11 +14,11 @@ use gpui::{App, Global};
 use inkr_blocker::{Blocker, Config};
 use inkr_core::{
     url_input::{host_of, strip_tracking_params},
-    PageFilter, ResourceKind,
+    ExtensionRecords, PageFilter, ResourceKind,
 };
 use inkr_storage::queries;
 
-use crate::{data, profile};
+use crate::{data, extensions, profile};
 
 const STRIP_KEY: &str = "strip_tracking_params";
 /// Set to "1" when the user switched blocking off altogether.
@@ -28,6 +28,8 @@ pub struct Filter {
     blocker: Arc<Blocker>,
     /// Blocking as a whole.
     on: Cell<bool>,
+    /// An enabled extension does the blocking, so ours stands aside (ADR-010).
+    extension_blocks: Cell<bool>,
     /// Hosts blocking is switched off for.
     exempt: RefCell<HashSet<String>>,
     strip: Cell<bool>,
@@ -35,7 +37,9 @@ pub struct Filter {
 
 impl Filter {
     fn is_exempt(&self, page_url: &str) -> bool {
-        !self.on.get() || host_of(page_url).is_some_and(|host| self.exempt.borrow().contains(&host))
+        !self.on.get()
+            || self.extension_blocks.get()
+            || host_of(page_url).is_some_and(|host| self.exempt.borrow().contains(&host))
     }
 }
 
@@ -103,19 +107,24 @@ pub fn init(cx: &mut App) {
         Some(config) => Blocker::start(config),
         None => Blocker::disabled(),
     };
-    let (exempt, strip, off) = data::storage(cx)
+    let (exempt, strip, off, added) = data::storage(cx)
         .call_blocking(|conn| {
             Ok((
                 queries::adblock_disabled_hosts(conn)?,
                 queries::kv_get(conn, STRIP_KEY)?,
                 queries::kv_get(conn, OFF_KEY)?,
+                queries::kv_get(conn, extensions::KV_KEY)?,
             ))
         })
         .unwrap_or_else(|e| {
             tracing::warn!(error = %e, "could not read the blocking choices");
             Default::default()
         });
+    // Extensions may not run in private browsing, so a private run keeps blocking itself.
+    let extension_blocks = !profile::is_private()
+        && added.is_some_and(|json| ExtensionRecords::from_json(&json).blocker_active());
     cx.set_global(Shields(Rc::new(Filter {
+        extension_blocks: Cell::new(extension_blocks),
         blocker: Arc::new(blocker),
         on: Cell::new(off.as_deref() != Some("1")),
         exempt: RefCell::new(exempt.into_iter().collect()),
@@ -141,6 +150,18 @@ pub fn modules_to_convert(cx: &App) -> Option<PathBuf> {
 /// Keeps and uses what the conversion reported.
 pub fn save_converted(cx: &App, report: &str) -> Result<usize, String> {
     cx.global::<Shields>().0.blocker.save_converted(report)
+}
+
+/// Whether an extension is blocking instead of Inkr.
+pub fn extension_blocks(cx: &App) -> bool {
+    cx.global::<Shields>().0.extension_blocks.get()
+}
+
+pub fn set_extension_blocks(cx: &App, on: bool) {
+    let on = on && !profile::is_private();
+    if cx.global::<Shields>().0.extension_blocks.replace(on) != on {
+        tracing::info!(on, "an extension does the blocking");
+    }
 }
 
 /// Whether blocking is on at all.

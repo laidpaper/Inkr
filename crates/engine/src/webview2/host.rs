@@ -174,6 +174,9 @@ fn create_environment(
 ) -> Result<(), EngineError> {
     let data_dir = hstring(&user_data_dir.to_string_lossy());
     let options = CoreWebView2EnvironmentOptions::default();
+    // Always, so that every process sharing a data folder asks for the same (ADR-010).
+    // SAFETY: nothing else holds the options yet; they are only read by WebView2 after this.
+    unsafe { options.set_are_browser_extensions_enabled(true) };
     if !browser_arguments.is_empty() {
         // SAFETY: nothing else holds the options yet; they are only read by WebView2 after this.
         unsafe { options.set_additional_browser_arguments(browser_arguments.to_owned()) };

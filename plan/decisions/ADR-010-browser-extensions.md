@@ -1,6 +1,6 @@
 # ADR-010: Browser extensions as the plugin route
 
-- **Status:** Proposed (2026-12-03) — tried once, not built
+- **Status:** Accepted and built (2026-12-03), at the user's request after a trial
 
 ## Context
 The user asked whether uBlock could be a plugin instead of built in. WebView2 can load unpacked
@@ -28,12 +28,26 @@ The profile also lists two extensions of Edge's own (PDF viewer, clipboard) once
 Not tried: page-load overhead, YouTube or any video ad, full uBlock Origin (MV2), private windows,
 updating or removing an extension, an extension together with Inkr's own blocking.
 
-## Proposal
+## Decision
 - Keep the built-in blocker as the default.
 - An "Extensions" page (`inkr://extensions`): add from an unpacked folder or a `.zip` the user
   chose, enable, disable, remove, open its settings page in a tab.
 - While an ad-blocking extension is enabled, switch Inkr's own blocking off.
 - No silent downloads or updates of extensions.
+
+## As built
+- Extensions are allowed in every environment, so all processes of a profile ask for the same.
+- `inkr://extensions` ("Extensions" in the browser menu). The chosen folder or `.zip` is copied to
+  `<profile>/extensions/ext-<time>` (links skipped, names that leave the folder refused, 20,000
+  files / 400 MB at most), then handed to `AddBrowserExtension` through a page that is never shown.
+  One top folder inside an archive is accepted.
+- What the manifest says (version, settings page, whether it blocks) is kept in `kv` ("extensions").
+  "Blocks" means `declarative_net_request` or the `webRequestBlocking` permission; while such an
+  extension is on, Inkr's own blocking, hiding and scriptlets are off, and the shield says so.
+  A private process keeps blocking itself.
+- The engine's own two extensions (PDF viewer, clipboard) are not listed.
+- Checked by `scripts/extensions-smoke.ps1`, with a small extension of ours and, when
+  `INKR_UBOL_ZIP` names it, uBlock Origin Lite.
 
 ## Open questions
 - How to offer per-site control without a toolbar popup (a popup window pointed at `popup.html`
