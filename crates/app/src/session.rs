@@ -112,7 +112,7 @@ pub enum Startup {
 /// Reads the saved session and brings it back: the first window (already open, waiting) gets the
 /// first saved window, more windows open for the others. With nothing to restore, or the startup
 /// setting at "new tab", the first window just opens a new tab.
-pub fn restore_on_startup(cx: &mut App) {
+pub fn restore_on_startup(cx: &mut App, addresses: Vec<String>) {
     let chosen = settings::get(cx);
     let reply = data::storage(cx).call(|conn| queries::kv_get(conn, SESSION_KEY));
     cx.spawn(async move |cx| {
@@ -141,6 +141,7 @@ pub fn restore_on_startup(cx: &mut App) {
                         if chosen.startup == StartupChoice::Homepage {
                             view.go_home(window, cx);
                         }
+                        view.open_addresses(&addresses, window, cx);
                     });
                 }
             });

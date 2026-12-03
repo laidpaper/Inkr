@@ -54,7 +54,9 @@ function Start-App($name, $exe = (Join-Path $Repo "target\debug\inkr.exe")) {
   # restarts the app keeps `$script:profileDir` to find its data again.
   if (-not $script:profileDir) { $script:profileDir = Join-Path $OutDir "inkr-profile-$PID-$(Get-Random)" }
   $env:INKR_PROFILE_DIR = $script:profileDir
-  $script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log
+  # `$script:appArgs` are command-line arguments for the start.
+  if ($script:appArgs) { $script:app = Start-Process $exe -ArgumentList $script:appArgs -PassThru -RedirectStandardOutput $script:log }
+  else { $script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log }
   $env:INKR_PROFILE_DIR = $null
   $env:INKR_TEST_COMMANDS = $null
   # Park the window the moment it exists, so it is on screen (and in the user's way) only briefly.

@@ -635,6 +635,34 @@ impl BrowserWindow {
         self.sync_chrome(window, cx);
     }
 
+    /// Addresses from outside (the command line, a later start): the first takes an untouched
+    /// blank tab's place, the others get tabs of their own; the last one is shown.
+    pub(crate) fn open_addresses(
+        &mut self,
+        addresses: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for address in addresses {
+            let blank = self
+                .state
+                .active_tab()
+                .is_some_and(|t| t.url == NEW_TAB_URL && !t.loading);
+            if blank {
+                // The field must not keep what the blank tab had.
+                window.focus(&self.focus_handle);
+                self.navigate_active(address.clone(), window, cx);
+                if let Some(tab) = self.state.active.and_then(|id| self.state.tab_mut(id)) {
+                    tab.loading = true;
+                }
+            } else {
+                let after = self.state.active;
+                self.state.open_tab(address, after);
+                self.after_tab_change(window, cx);
+            }
+        }
+    }
+
     /// Alt+Home: the homepage, or the new-tab page if there is none.
     pub(crate) fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let home = crate::settings::get(cx).homepage;

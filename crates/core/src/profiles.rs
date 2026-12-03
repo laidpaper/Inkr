@@ -105,6 +105,8 @@ impl Profiles {
 pub struct LaunchOptions {
     pub profile: String,
     pub private: bool,
+    /// What else was named: addresses or files to open.
+    pub targets: Vec<String>,
 }
 
 impl Default for LaunchOptions {
@@ -112,12 +114,14 @@ impl Default for LaunchOptions {
         Self {
             profile: DEFAULT_PROFILE_ID.to_owned(),
             private: false,
+            targets: Vec::new(),
         }
     }
 }
 
 impl LaunchOptions {
-    /// Reads `--profile <id>` and `--private`; anything else, and an unusable id, is ignored.
+    /// Reads `--profile <id>`, `--private` and what else is named; other switches, and an unusable
+    /// id, are ignored.
     pub fn from_args(args: impl IntoIterator<Item = String>) -> Self {
         let mut options = Self::default();
         let mut args = args.into_iter();
@@ -129,6 +133,7 @@ impl LaunchOptions {
                         options.profile = id;
                     }
                 }
+                other if !other.starts_with('-') => options.targets.push(arg),
                 _ => {}
             }
         }
@@ -191,6 +196,10 @@ mod tests {
             ("profile-2", true)
         );
         assert_eq!(LaunchOptions::from_args(options.to_args()), options);
+        assert_eq!(
+            parse(&["https://a.test/", "--private", "page.html"]).targets,
+            ["https://a.test/", "page.html"]
+        );
         assert_eq!(parse(&["--profile", "..\\evil"]).profile, "Default");
         assert_eq!(parse(&["--profile"]).profile, "Default");
     }

@@ -128,7 +128,7 @@ impl BrowserWindow {
                 } else {
                     start_process(LaunchOptions {
                         profile: id.clone(),
-                        private: false,
+                        ..LaunchOptions::default()
                     });
                 }
             }
@@ -174,6 +174,7 @@ impl BrowserWindow {
             start_process(LaunchOptions {
                 profile: profile::options().profile,
                 private: true,
+                ..LaunchOptions::default()
             });
         }
     }

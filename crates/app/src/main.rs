@@ -7,10 +7,12 @@ mod browser_window;
 mod data;
 mod downloads;
 mod extensions;
+mod instance;
 mod keymap;
 mod perf;
 mod permissions;
 mod profile;
+mod runtime_notice;
 mod session;
 mod settings;
 mod shields;
@@ -62,10 +64,18 @@ fn main() {
     ));
     let _log_guard = init_logging();
     tracing::info!("Inkr starting");
+    let addresses = instance::addresses(&profile::options().targets);
+    // The profile's running browser takes this start on.
+    if instance::hand_over(&addresses) {
+        return;
+    }
+    let runtime = inkr_engine::runtime_version();
+    let usable = runtime.as_deref().is_some_and(inkr_core::runtime_is_enough);
+    tracing::info!(version = ?runtime, usable, "WebView2 runtime");
 
     Application::new()
         .with_assets(inkr_ui::icons::Assets)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             perf::stage("platform_ready");
             data::init(cx);
             profile::init(cx);
@@ -86,6 +96,14 @@ fn main() {
             inkr_ui::find_bar::init(cx);
             keymap::bind(cx);
             perf::stage("components_ready");
+            if !usable {
+                cx.on_window_closed(|cx| cx.quit()).detach();
+                if let Err(e) = runtime_notice::open(runtime.as_deref(), cx) {
+                    tracing::error!(error = %e, "failed to open the runtime notice");
+                    cx.quit();
+                }
+                return;
+            }
             app_windows::quit_when_last_closes(cx);
             #[cfg(any(debug_assertions, feature = "test-hook"))]
             test_hook::start(cx);
@@ -104,7 +122,10 @@ fn main() {
             }
             perf::stage("window_opened");
             if restores {
-                session::restore_on_startup(cx);
+                session::restore_on_startup(cx, addresses.clone());
+                instance::listen(cx);
+            } else if !addresses.is_empty() {
+                instance::open(&addresses, cx);
             }
             cx.activate(true);
         });

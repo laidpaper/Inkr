@@ -8,10 +8,12 @@ pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{
     auth, certificates, downloads,
     host::{EngineHost, EngineOptions},
+    instance::{listen as listen_for_starts, send_to_running},
     page::PageHandle,
     permissions,
     popup::show_without_activating,
-    shell::open_default_apps_settings,
+    runtime::runtime_version,
+    shell::{open_default_apps_settings, open_runtime_download},
 };
 
 use std::path::Path;

@@ -24,20 +24,20 @@ browser registration, crash/log handling.
 - [ ] Snap layouts hover on maximize button (Windows 11) — nice-to-have.
 
 ### 8.3 Runtime checks
-- [ ] On startup: `GetAvailableCoreWebView2BrowserVersionString`. If missing → GPUI dialog with
+- [x] On startup: `GetAvailableCoreWebView2BrowserVersionString`. If missing → GPUI dialog with
       "Install WebView2 Runtime" opening Microsoft's Evergreen bootstrapper page in the default
       browser (`ShellExecuteW`). Also enforce a minimum runtime version for APIs we use
       (record the minimum in notes; check `ICoreWebView2_N` casts gracefully).
-- [ ] Single-instance: second launch forwards its URL args to the running instance (named pipe
+- [x] Single-instance: second launch forwards its URL args to the running instance (named pipe
       or `WM_COPYDATA`) and opens a new tab.
 
 ### 8.4 Default browser
 - [ ] Register as a browser: ProgID `InkrHTML`, `Capabilities` (URL associations http/https,
       file associations .html/.htm/.pdf?), `RegisteredApplications` — done by the installer
       (HKCU for per-user install).
-- [ ] "Make default" button opens Windows Default Apps settings
+- [x] "Make default" button opens Windows Default Apps settings
       (`ms-settings:defaultapps`), since apps can't set it silently on Windows 10/11.
-- [ ] Handle command line: `inkr.exe <url>` opens URL.
+- [x] Handle command line: `inkr.exe <url>` opens URL.
 
 ### 8.5 Packaging
 - [ ] App icon (`.ico`) embedded via `winres`/`embed-resource` build script + version info.

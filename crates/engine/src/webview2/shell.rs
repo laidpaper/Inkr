@@ -33,6 +33,15 @@ fn open(target: &str) -> Result<(), EngineError> {
     }
 }
 
+/// Microsoft's page for installing or updating the WebView2 runtime.
+pub fn open_runtime_download() -> Result<(), EngineError> {
+    if cfg!(debug_assertions) && std::env::var_os("INKR_TEST_COMMANDS").is_some() {
+        tracing::info!("would open the WebView2 download page");
+        return Ok(());
+    }
+    open("https://developer.microsoft.com/microsoft-edge/webview2/")
+}
+
 /// Windows' own page for choosing the default browser; programs cannot choose it themselves.
 pub fn open_default_apps_settings() -> Result<(), EngineError> {
     // Scripted runs must not open anything on the user's screen.

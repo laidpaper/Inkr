@@ -113,7 +113,7 @@ pub fn create_and_open() -> anyhow::Result<()> {
     std::fs::rename(&temp, &path).context("replacing the profile list")?;
     spawn(&LaunchOptions {
         profile: added.id,
-        private: false,
+        ..LaunchOptions::default()
     })
 }
 

@@ -9,10 +9,12 @@ mod extension;
 mod filtering;
 mod fullscreen;
 mod geometry;
+mod instance;
 mod internal;
 mod lifecycle;
 mod permissions;
 mod profiles;
+mod runtime;
 mod session;
 mod settings;
 mod shortcuts;
@@ -38,12 +40,16 @@ pub use extension::{
 pub use filtering::{PageFilter, ResourceKind};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
+pub use instance::{
+    decode as decode_open, encode as encode_open, file_address, is_external_address, pipe_name,
+};
 pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};
 pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
 pub use permissions::{origin_label, origin_of, PermissionKind, RequestId};
 pub use profiles::{
     is_profile_id, LaunchOptions, ProfileInfo, Profiles, DEFAULT_PROFILE_ID, PROFILE_COLORS,
 };
+pub use runtime::{runtime_is_enough, MINIMUM_RUNTIME};
 pub use session::{SessionSnapshot, TabSnapshot, WindowSnapshot};
 pub use settings::{
     next_step, SearchEngine, Settings, StartupChoice, ThemeChoice, DISCARD_MINUTES, LIVE_TABS,
