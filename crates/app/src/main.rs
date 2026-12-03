@@ -4,6 +4,7 @@ mod actions;
 mod app_windows;
 mod bookmarks;
 mod browser_window;
+mod crash;
 mod data;
 mod downloads;
 mod extensions;
@@ -22,7 +23,7 @@ mod test_hook;
 
 use gpui::{App, Application};
 
-/// Debug builds log to the console; release builds (no console) log to a daily rolling file in
+/// Debug builds log to the console; release builds (no console) log to files of limited size in
 /// `%LOCALAPPDATA%\Inkr\logs`. The returned guard must live for the whole of `main`.
 fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     // The binary crate is named `inkr`, so that is the log target prefix for app code.
@@ -38,10 +39,9 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         return None;
     }
 
-    let dir = dirs::data_local_dir()?.join("Inkr").join("logs");
-    std::fs::create_dir_all(&dir).ok()?;
-    let (writer, guard) =
-        tracing_appender::non_blocking(tracing_appender::rolling::daily(dir, "inkr.log"));
+    let dir = data::root()?.join("logs");
+    let file = inkr_core::LogFile::open(&dir, inkr_core::LOG_LIMIT).ok()?;
+    let (writer, guard) = tracing_appender::non_blocking(file);
     tracing_subscriber::fmt()
         .with_env_filter(filter())
         .with_writer(writer)
@@ -63,6 +63,7 @@ fn main() {
         std::env::args().skip(1),
     ));
     let _log_guard = init_logging();
+    crash::install();
     tracing::info!("Inkr starting");
     let addresses = instance::addresses(&profile::options().targets);
     // The profile's running browser takes this start on.

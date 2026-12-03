@@ -12,6 +12,7 @@ mod geometry;
 mod instance;
 mod internal;
 mod lifecycle;
+mod logfile;
 mod permissions;
 mod profiles;
 mod runtime;
@@ -45,6 +46,7 @@ pub use instance::{
 };
 pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};
 pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
+pub use logfile::{LogFile, LOG_LIMIT};
 pub use permissions::{origin_label, origin_of, PermissionKind, RequestId};
 pub use profiles::{
     is_profile_id, LaunchOptions, ProfileInfo, Profiles, DEFAULT_PROFILE_ID, PROFILE_COLORS,

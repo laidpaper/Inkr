@@ -22,7 +22,6 @@ $Repo = Split-Path -Parent $PSScriptRoot
 
 $exe = Join-Path $Repo "target\release\inkr.exe"
 if (-not (Test-Path $exe)) { throw "Build first: cargo build --release --features test-hook" }
-$logDir = Join-Path $env:LOCALAPPDATA "Inkr\logs"
 function FreeMB() { return [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
 
 $port = 8933
@@ -34,18 +33,9 @@ $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList @
 $base = "http://localhost:$port"
 Start-Sleep -Seconds 2
 
-# Release builds log to a file; remember where it ends so only this run's lines are read.
-$logFile = Get-ChildItem $logDir -Filter "inkr.log*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$offset = if ($logFile) { $logFile.Length } else { 0 }
-$logName = if ($logFile) { $logFile.Name } else { "" }
-function RunLog() {
-  $file = Get-ChildItem $logDir -Filter "inkr.log*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-  $fs = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite')
-  # A log file of a new day starts from the beginning.
-  $from = if ($file.Name -eq $logName) { $offset } else { 0 }
-  try { $null = $fs.Seek($from, 'Begin'); $text = (New-Object System.IO.StreamReader $fs).ReadToEnd() } finally { $fs.Dispose() }
-  return $text
-}
+# A scripted release build logs to the console, which goes to this file.
+$script:log = Join-Path $OutDir "perf-$PID.log"
+function RunLog() { return ReadLog }
 function Timing($name) { $m = [regex]::Matches((RunLog), "perf $name ms=([\d.]+)"); return @($m | ForEach-Object { [double]$_.Groups[1].Value }) }
 
 $commands = Join-Path $OutDir "perf.commands"
@@ -55,7 +45,7 @@ $env:INKR_THEME = "light"
 $env:RUST_LOG = "info,inkr_engine=info"
 # Scripted runs keep their own data (history, session, ...) apart from the user's.
 $env:INKR_PROFILE_DIR = Join-Path $env:TEMP "inkr-profile-$PID"
-$script:app = Start-Process $exe -PassThru
+$script:app = Start-Process $exe -PassThru -RedirectStandardOutput $script:log
 $env:INKR_PROFILE_DIR = $null
 $env:INKR_TEST_COMMANDS = $null
 $script:commands = $commands

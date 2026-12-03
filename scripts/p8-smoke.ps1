@@ -90,6 +90,16 @@ try {
   Stop-App
   Start-Sleep -Seconds 3
 
+  "--- 8.6 what a crash leaves behind"
+  Start-App "p8-crash"
+  Send-Key "panic"
+  Check "the process ends" ($script:app.WaitForExit(20000))
+  $reports = @(Get-ChildItem (Join-Path $script:profileDir "crashes") -Filter "crash-*.txt" -ErrorAction SilentlyContinue)
+  Check "a report is written" ($reports.Count -eq 1)
+  Check "it says what happened" ($reports.Count -eq 1 -and (Get-Content $reports[0].FullName -Raw) -match "deliberate panic")
+  if (-not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force }
+  Start-Sleep -Seconds 3
+
   "--- 8.3 without a runtime"
   $env:INKR_RUNTIME = "missing"
   $env:INKR_PROFILE_DIR = $script:profileDir

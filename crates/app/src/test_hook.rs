@@ -59,12 +59,17 @@ enum Command {
     Go(String),
     /// `ext <path>`: adds the extension at `path`, as after choosing it in the file dialog.
     AddExtension(String),
+    /// `panic`: dies as a bug would, to check what is left behind.
+    Panic,
     /// `key <keystroke>`: any keystroke, sent to the window as typed (`key shift-delete`). The
     /// modifiers cannot be posted as messages: GPUI reads them from the real keyboard.
     Typed(gpui::Keystroke),
 }
 
 fn parse(text: &str) -> Option<Command> {
+    if text == "panic" {
+        return Some(Command::Panic);
+    }
     if text == "dump" {
         return Some(Command::Dump);
     }
@@ -132,6 +137,7 @@ fn run(line: &str, cx: &mut App) {
                 Command::Go(url) => this.navigate_active(url, window, cx),
                 Command::AddExtension(path) => this.add_extension(path.into(), window, cx),
                 Command::Dump => this.dump_state(window, cx),
+                Command::Panic => panic!("test hook: a deliberate panic"),
                 Command::Typed(_) => {}
             });
         }
