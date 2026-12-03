@@ -39,6 +39,27 @@ $CertBack = 550
 $CertProceed = 685
 $CertY = 532
 
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Owners {
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  public static IntPtr Root(IntPtr h) { return GetAncestor(h, 3); }   // GA_ROOTOWNER
+}
+"@
+# Visible top-level windows of any process on this desktop.
+function Desktop-Windows() {
+  $all = New-Object System.Collections.Generic.List[IntPtr]
+  [W]::EnumWindows({ param($h, $l) if ([W]::IsWindowVisible($h)) { $all.Add($h) }; return $true }, [IntPtr]::Zero) | Out-Null
+  return $all
+}
+function Owned-Windows() { return @(Desktop-Windows | Where-Object { $_ -ne $script:h -and [Owners]::Root($_) -eq $script:h }) }
+function File-Dialogs() { return @(Desktop-Windows | Where-Object { [W]::ClassOf($_) -eq "#32770" }) }
+function WaitLogCount($pattern, $count, $seconds) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $end) { if ((LogCount $pattern) -ge $count) { return $true }; Start-Sleep -Milliseconds 200 }
+  return $false
+}
+
 function Size($name) { $f = Join-Path $dl $name; if (Test-Path $f) { return (Get-Item $f).Length } else { return -1 } }
 # Bytes on disk in the download folder, finished or not.
 function Bytes() { return [long](Get-ChildItem $dl -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
@@ -244,6 +265,95 @@ try {
     Capture "p7-badssl"
     Stop-App
   } else { "        (skipped: expired.badssl.com does not answer)" }
+
+  "--- 7.4 signing in (HTTP authentication)"
+  Start-App "p7"
+  Send-Key "go $base/page"
+  WaitTitle "^dl page" 20 | Out-Null
+  Send-Key "go $base/auth"
+  Check "the question is ours" (WaitLog "sign-in asked" 20)
+  Start-Sleep -Seconds 2
+  Check "the page is not shown while it asks" ($null -eq (Find-PageWindow))
+  Capture "p7-auth"
+  Escape
+  Check "Escape gives up" ((WaitLog "sign-in cancelled" 5) -and (WaitTitle "^auth denied" 10))
+  Send-Key "go $base/auth?wrong"
+  Start-Sleep -Seconds 3
+  TypeText "tester"
+  Enter
+  Start-Sleep -Milliseconds 800
+  TypeText "not-it"
+  Enter
+  Check "a wrong password asks again" ((WaitLog "signing in" 5) -and (WaitLogCount "sign-in asked" 3 10))
+  Start-Sleep -Seconds 2
+  TypeText "tester"
+  Enter
+  Start-Sleep -Milliseconds 800
+  TypeText "fixture-pass-1"
+  Capture "p7-auth-typed"
+  Enter
+  Check "the right one gets in" (WaitTitle "^auth ok" 10)
+  Check "no password is in the log" (-not ((ReadLog) -match "fixture-pass|not-it"))
+
+  "--- 7.4 script dialogs and the file picker stay WebView2's"
+  Send-Key "go $base/alert"
+  WaitTitle "^alerting" 10 | Out-Null
+  Start-Sleep -Seconds 3
+  Check "alert() stops the page until it is answered" ((Title) -match "^alerting")
+  Capture "p7-alert"
+  Escape-InPage
+  foreach ($w in Owned-Windows) { Press 0x1B 0x01 $w }
+  Check "and closing it lets the page go on" (WaitTitle "^alert closed" 10)
+  Send-Key "go $base/upload"
+  Check "the upload page loads" (WaitTitle "^upload" 10)
+  Start-Sleep -Seconds 2
+  Click 200 200 (Find-PageWindow)
+  $dialog = $null
+  $end = (Get-Date).AddSeconds(15)
+  while (-not $dialog -and (Get-Date) -lt $end) {
+    Start-Sleep -Milliseconds 300
+    $dialog = @(File-Dialogs)[0]
+  }
+  Check "choosing a file opens the system's dialog" ($null -ne $dialog)
+  if ($dialog) {
+    Check "which belongs to the browser window" ([Owners]::Root($dialog) -eq $script:h)
+    [W]::PostMessage($dialog, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
+    Start-Sleep -Seconds 1
+  }
+
+  "--- 7.5 notifications"
+  # A site nothing was answered for yet.
+  Send-Key "go http://127.0.0.1:$port/shownote"
+  Check "the page asks first" (WaitLog "permission asked.*notifications" 20)
+  Start-Sleep -Seconds 1
+  Click $AskAllow $AskY
+  Check "once allowed, the notification reaches the engine" (WaitLog "notification received title=.?Inkr fixture" 10)
+  Check "and the page hears it was shown" (WaitTitle "^note shown" 10)
+
+  "--- 7.x popups"
+  function TabCount() { if ((Dump) -match "dump tabs=\[([^\]]*)\]") { return ([regex]::Matches($Matches[1], '"[^"]*"')).Count } else { return -1 } }
+  Send-Key "go $base/popups"
+  Check "a window asked for by a script alone is held back" (WaitLog "popup blocked" 20)
+  Start-Sleep -Seconds 1
+  Check "no tab was opened" ((TabCount) -eq 1)
+  Capture "p7-popup-bar"
+  Click $AskAllow $AskY
+  Check "Open opens it in a tab" ((WaitTitle "^dl page" 10) -and (TabCount) -eq 2)
+  Send-Key "ctrl-w"
+  Send-Key "go $base/popups?click"
+  Check "the new page is blocked again" (WaitLogCount "popup blocked" 2 20)
+  Start-Sleep -Seconds 1
+  Click 400 400 (Find-PageWindow)
+  Check "a click on a link opens its tab at once" ((WaitTitle "^dl page" 10) -and (TabCount) -eq 2)
+  Send-Key "ctrl-w"
+  Start-Sleep -Seconds 1
+  Click $AskBlock $AskY
+  Check "Always allow opens the held one" ((WaitLog "site permission .*popups.*allowed=Some\(true\)" 5) -and (WaitTitle "^dl page" 10))
+  Send-Key "ctrl-w"
+  $blocked = LogCount "popup blocked"
+  Send-Key "go $base/popups?allowed"
+  Check "and later ones open by themselves" ((WaitTitle "^dl page" 15) -and (LogCount "popup blocked") -eq $blocked)
+  Stop-App
 } finally {
   if ($tlsServer -and -not $tlsServer.HasExited) { Stop-Process -Id $tlsServer.Id -Force }
   Remove-Item $certs -Recurse -Force -ErrorAction SilentlyContinue

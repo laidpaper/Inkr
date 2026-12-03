@@ -9,16 +9,11 @@ use webview2_com::{
 };
 use windows::{core::Interface, Win32::System::Com::IStream};
 
-use super::util::{hstring, read_bool, read_string};
+use super::util::{driven_by_a_script, hstring, read_bool, read_string};
 
 const LABEL: &str = "Open link in new tab";
 /// WebView2's name for the item that is replaced.
 const NEW_WINDOW_ITEM: &str = "openLinkInNewWindow";
-
-/// Debug builds run by the smoke scripts (see `crates/app/src/test_hook.rs`).
-fn driven_by_a_script() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("INKR_TEST_COMMANDS").is_some()
-}
 
 /// Registers the handler; the returned token is for `remove_ContextMenuRequested`.
 pub(super) fn register(

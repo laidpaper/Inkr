@@ -23,6 +23,26 @@ $serve = {
         "if(w=='camera')navigator.mediaDevices.getUserMedia({video:true}).then(s=>{s.getTracks().forEach(t=>t.stop());done('granted')},e=>done(e.name));" +
         "if(w=='notify')Notification.requestPermission().then(done);" +
         "if(w=='state')navigator.permissions.query({name:'camera'}).then(s=>done(s.state));</script>")
+    } elseif ($path -eq "/popups") {
+      # A script opens a window with nobody clicking; a click anywhere opens one too.
+      Send "<!doctype html><meta charset=utf-8><title>popups</title><a href='/page?clicked' target=_blank style='display:block;width:100vw;height:100vh'>open</a><script>setTimeout(()=>window.open('/page?scripted'),500)</script>"
+    } elseif ($path -eq "/auth") {
+      # HTTP authentication with a made-up account of this fixture.
+      $expected = "Basic " + [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("tester:fixture-pass-1"))
+      if ($request.Headers["Authorization"] -eq $expected) { Send "<!doctype html><title>auth ok</title><h1>In</h1>" }
+      else {
+        $response.StatusCode = 401
+        # HttpListener refuses this header by the front door.
+        $add = [Net.WebHeaderCollection].GetMethod("AddWithoutValidate", [Reflection.BindingFlags]"Instance,NonPublic")
+        $add.Invoke($response.Headers, [object[]]@("WWW-Authenticate", "Basic realm=`"Inkr test`"")) | Out-Null
+        Send "<!doctype html><title>auth denied</title><h1>Not allowed</h1>"
+      }
+    } elseif ($path -eq "/upload") {
+      Send "<!doctype html><meta charset=utf-8><title>upload</title><input type=file style='position:fixed;left:0;top:0;width:100vw;height:100vh;background:#ddd'>"
+    } elseif ($path -eq "/alert") {
+      Send "<!doctype html><meta charset=utf-8><title>alerting</title><script>setTimeout(()=>{alert('A message from the page');document.title='alert closed'},300)</script>"
+    } elseif ($path -eq "/shownote") {
+      Send "<!doctype html><meta charset=utf-8><title>asking</title><script>Notification.requestPermission().then(p=>{if(p!='granted'){document.title='note '+p;return}const n=new Notification('Inkr fixture');n.onshow=()=>document.title='note shown';n.onerror=()=>document.title='note error'})</script>"
     } elseif ($path -eq "/store") {
       Send "<!doctype html><meta charset=utf-8><title>loading</title><script>if(location.search=='?set'){document.cookie='kept=1; max-age=600; path=/';localStorage.kept='1'}document.title='store cookie='+(document.cookie.includes('kept')?1:0)+' local='+(localStorage.kept||0)</script>"
     } elseif ($path -like "/file/*") {
@@ -55,6 +75,7 @@ $serve = {
     $response.Close()
   } catch {
     # The browser went away (a cancelled download).
+    Add-Content -Path $log -Value "error $path $($_.Exception.Message)"
     try { $response.Abort() } catch {}
   }
 }

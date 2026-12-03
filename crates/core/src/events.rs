@@ -78,6 +78,13 @@ pub enum EngineEvent {
         url: String,
         reason: String,
     },
+    /// A server asks for a user name and password (HTTP authentication). The request waits until
+    /// the engine is answered. `challenge` is what the server sent (`Basic realm="…"`).
+    AuthRequested {
+        request: RequestId,
+        url: String,
+        challenge: String,
+    },
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).

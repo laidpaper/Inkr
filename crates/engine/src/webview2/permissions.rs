@@ -9,10 +9,13 @@ use std::{
 
 use futures::channel::mpsc::UnboundedSender;
 use inkr_core::{EngineEvent, PermissionKind, RequestId, TabEvent, TabId};
-use webview2_com::{Microsoft::Web::WebView2::Win32::*, PermissionRequestedEventHandler};
+use webview2_com::{
+    Microsoft::Web::WebView2::Win32::*, NotificationReceivedEventHandler,
+    PermissionRequestedEventHandler,
+};
 use windows::core::Interface;
 
-use super::util::read_string;
+use super::util::{driven_by_a_script, read_string};
 
 type Waiting = (
     ICoreWebView2PermissionRequestedEventArgs,
@@ -63,7 +66,34 @@ pub(super) fn register(
     let mut token = 0i64;
     // SAFETY: live interface on its creating thread; the handler is ref-counted by COM.
     unsafe { webview.add_PermissionRequested(&handler, &mut token)? };
+    if driven_by_a_script() {
+        if let Err(e) = catch_notifications(webview) {
+            tracing::info!(error = %e, "notifications are not caught");
+        }
+    }
     Ok(token)
+}
+
+/// Web notifications are WebView2's own (Windows toasts). A scripted run only notes that one
+/// arrived, so nothing appears on the user's screen. The handler lasts as long as the page.
+fn catch_notifications(webview: &ICoreWebView2) -> windows::core::Result<()> {
+    let webview24 = webview.cast::<ICoreWebView2_24>()?;
+    let handler = NotificationReceivedEventHandler::create(Box::new(|_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        // SAFETY (all): `args` and the notification are live for this callback.
+        let notification = unsafe { args.Notification()? };
+        let title = read_string(|p| unsafe { notification.Title(p) })?;
+        tracing::info!(%title, "notification received");
+        unsafe {
+            args.SetHandled(true)?;
+            notification.ReportShown()
+        }
+    }));
+    let mut token = 0i64;
+    // SAFETY: live interface on its creating thread; the handler is ref-counted by COM.
+    unsafe { webview24.add_NotificationReceived(&handler, &mut token) }
 }
 
 fn requested(

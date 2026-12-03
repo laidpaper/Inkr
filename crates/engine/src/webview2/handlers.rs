@@ -23,7 +23,7 @@ use windows::{
 };
 
 use super::{
-    certificates, context_menu, downloads, permissions,
+    auth, certificates, context_menu, downloads, permissions,
     util::{read_bool, read_stream, read_string},
 };
 
@@ -61,6 +61,7 @@ pub(super) struct Tokens {
     context_menu: Option<i64>,
     downloads: Option<i64>,
     permissions: Option<i64>,
+    auth: Option<i64>,
     certificates: Option<certificates::Tokens>,
 }
 
@@ -112,6 +113,9 @@ impl Tokens {
             }
             if let Some(tokens) = &self.certificates {
                 certificates::unregister(webview, tokens);
+            }
+            if let Some(token) = self.auth {
+                auth::unregister(webview, token);
             }
             if let Some(token) = self.got_focus {
                 let _ = controller.remove_GotFocus(token);
@@ -378,6 +382,11 @@ pub(super) fn register(
     match certificates::register(webview, tab, tx) {
         Ok(registered) => tokens.certificates = Some(registered),
         Err(e) => tracing::info!(error = %e, "certificate warnings stay WebView2's own"),
+    }
+
+    match auth::register(webview, tab, tx) {
+        Ok(token) => tokens.auth = Some(token),
+        Err(e) => tracing::info!(error = %e, "sign-in prompts stay WebView2's own"),
     }
 
     // Keys pressed while the page has focus never reach GPUI, so the app's shortcuts are caught

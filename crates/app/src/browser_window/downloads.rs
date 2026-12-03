@@ -110,7 +110,8 @@ impl BrowserWindow {
     /// A tab with a download or a question under way is neither suspended nor discarded.
     pub(super) fn update_busy(&mut self, tab: TabId) {
         let busy = self.running_downloads.iter().any(|(t, _)| *t == tab)
-            || self.asks.iter().any(|a| a.tab == tab);
+            || self.asks.iter().any(|a| a.tab == tab)
+            || self.sign_ins.iter().any(|s| s.tab == tab);
         if let Some(t) = self.state.tab_mut(tab) {
             t.busy = busy;
         }

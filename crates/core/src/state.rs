@@ -376,6 +376,7 @@ impl BrowserState {
             | EngineEvent::Download { .. }
             | EngineEvent::PermissionRequested { .. }
             | EngineEvent::CertificateError { .. }
+            | EngineEvent::AuthRequested { .. }
             | EngineEvent::BrowsingDataCleared { .. }
             | EngineEvent::ModulesRead(_)
             | EngineEvent::Extensions(_)

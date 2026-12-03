@@ -90,3 +90,8 @@ pub fn read_stream(stream: &windows::Win32::System::Com::IStream) -> Vec<u8> {
     }
     out
 }
+
+/// Debug builds run by the smoke scripts (see `crates/app/src/test_hook.rs`).
+pub fn driven_by_a_script() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("INKR_TEST_COMMANDS").is_some()
+}

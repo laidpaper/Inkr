@@ -10,11 +10,12 @@ use inkr_core::{
     internal_page, is_internal_url,
     url_input::{host_of, resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
     zoom_in, zoom_out, zoom_percent, BrowserState, DownloadId, EngineEvent, Fullscreen,
-    InternalPage, LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle,
-    WindowSnapshot, DEFAULT_ZOOM, NEW_TAB_URL,
+    InternalPage, LifecyclePolicy, RectI32, RequestId, ShortcutKey, Tab, TabEvent, TabId,
+    TabLifecycle, WindowSnapshot, DEFAULT_ZOOM, NEW_TAB_URL,
 };
 use inkr_engine::{EngineHost, EngineOptions, PageHandle, PageView as _};
 use inkr_ui::{
+    auth_form::AuthForm,
     bookmarks_page::BookmarksPage,
     clear_data_page::ClearDataPage,
     downloads_page::DownloadsPage,
@@ -36,6 +37,7 @@ use crate::{
 };
 
 mod app_menu;
+mod auth;
 mod bookmarks;
 mod certificates;
 mod clear_data;
@@ -47,6 +49,7 @@ mod history;
 mod lifecycle;
 mod permissions;
 mod popup_menu;
+mod popups;
 mod scriptlets;
 mod shield;
 mod suggest;
@@ -84,7 +87,13 @@ pub struct BrowserWindow {
     /// Permission requests waiting for the user.
     asks: Vec<permissions::Ask>,
     /// Tabs whose page was refused for its certificate; the warning shows instead of the page.
+    /// Addresses of windows a tab's page asked for without a click, oldest first.
+    blocked_popups: HashMap<TabId, Vec<String>>,
     refused: HashMap<TabId, certificates::Refused>,
+    /// Sign-in prompts waiting for the user, the form that asks, and which one it holds.
+    sign_ins: Vec<auth::SignIn>,
+    auth_form: Entity<AuthForm>,
+    sign_in_shown: Option<RequestId>,
     extensions_page: Entity<ExtensionsPage>,
     /// The extension operation under way, and how many there have been.
     extension_op: Option<extensions::Running>,
@@ -133,6 +142,7 @@ impl BrowserWindow {
         let clear_data_page = cx.new(|_| ClearDataPage::default());
         let extensions_page = cx.new(|_| ExtensionsPage::default());
         let downloads_page = cx.new(|_| DownloadsPage::default());
+        let auth_form = cx.new(|cx| AuthForm::new(window, cx));
         let download_model = crate::downloads::model(cx);
         let focus_handle = cx.focus_handle();
 
@@ -181,6 +191,7 @@ impl BrowserWindow {
             cx.subscribe_in(&bookmarks_page, window, Self::on_bookmarks_page_event),
             cx.subscribe(&clear_data_page, Self::on_clear_data_event),
             cx.subscribe_in(&extensions_page, window, Self::on_extensions_event),
+            cx.subscribe_in(&auth_form, window, Self::on_auth_form),
             cx.subscribe_in(&downloads_page, window, |this, _, action, window, cx| {
                 this.download_action(*action, window, cx)
             }),
@@ -248,7 +259,11 @@ impl BrowserWindow {
             downloads_page,
             running_downloads: Vec::new(),
             asks: Vec::new(),
+            blocked_popups: HashMap::new(),
             refused: HashMap::new(),
+            sign_ins: Vec::new(),
+            auth_form,
+            sign_in_shown: None,
             extension_op: None,
             extension_ops: 0,
             converting: None,
@@ -319,10 +334,12 @@ impl BrowserWindow {
         self.favicons.retain(|id, _| state.tab(*id).is_some());
         self.zoom_hosts.retain(|id, _| state.tab(*id).is_some());
         self.load_started.retain(|id, _| state.tab(*id).is_some());
+        self.blocked_popups.retain(|id, _| state.tab(*id).is_some());
         self.refused
             .retain(|id, _| state.tab(*id).is_some_and(|t| !t.is_internal()));
         let open: Vec<TabId> = self.pages.keys().copied().collect();
         self.drop_asks(|tab| !open.contains(&tab));
+        self.drop_sign_ins(|tab| !open.contains(&tab));
         self.apply_visibility();
     }
 
@@ -332,7 +349,8 @@ impl BrowserWindow {
         for (id, page) in &self.pages {
             let show = self.state.active == Some(*id)
                 && self.state.tab(*id).is_some_and(|t| !t.crashed)
-                && !self.refused.contains_key(id);
+                && !self.refused.contains_key(id)
+                && !self.sign_ins.iter().any(|s| s.tab == *id);
             if show {
                 if let Some(rect) = rect {
                     page.set_bounds(rect);
@@ -344,6 +362,7 @@ impl BrowserWindow {
 
     fn close_all_pages(&mut self) {
         self.drop_asks(|_| true);
+        self.drop_sign_ins(|_| true);
         for page in self.pages.values() {
             page.close();
         }
@@ -363,6 +382,7 @@ impl BrowserWindow {
     fn focus_active_page(&self, window: &Window, cx: &App) {
         if self.omnibox.read(cx).is_focused(window, cx)
             || self.find_bar.read(cx).is_focused(window, cx)
+            || self.sign_in().is_some()
         {
             return;
         }
@@ -429,18 +449,11 @@ impl BrowserWindow {
                     self.favicons.insert(tab, Arc::new(image));
                 }
             }
-            // `target=_blank` / `window.open`: a new tab right after the one that asked.
+            // `target=_blank` / `window.open`.
             EngineEvent::NewWindowRequested {
                 url,
                 user_initiated,
-            } => {
-                tracing::info!(?tab, %url, user_initiated, "page requested a new window");
-                if is_new_window_url_allowed(&url) {
-                    self.state.open_tab(&url, Some(tab));
-                    self.reconcile_pages();
-                    self.focus_active_page(window, cx);
-                }
-            }
+            } => self.on_new_window(tab, url, user_initiated, window, cx),
             // The page context menu: behind the current tab.
             EngineEvent::OpenLinkInNewTab(url) => {
                 if is_new_window_url_allowed(&url) {
@@ -459,6 +472,8 @@ impl BrowserWindow {
                         // What the page that is going away asked for.
                         self.drop_asks(|t| t == tab);
                         self.refused.remove(&tab);
+                        self.blocked_popups.remove(&tab);
+                        self.drop_sign_ins(|t| t == tab);
                         self.load_started.insert(tab, Instant::now());
                     }
                     EngineEvent::LoadingChanged {
@@ -492,6 +507,11 @@ impl BrowserWindow {
                 self.on_certificate_error(tab, url, reason, window, cx);
                 return;
             }
+            EngineEvent::AuthRequested {
+                request,
+                url,
+                challenge,
+            } => self.on_auth_request(tab, request, &url, &challenge, window, cx),
             EngineEvent::PermissionRequested { request, url, kind } => {
                 self.on_permission_request(tab, request, &url, kind, cx)
             }
@@ -779,6 +799,7 @@ impl BrowserWindow {
         self.reconcile_pages();
         self.fullscreen_follows_tab(window, cx);
         self.focus_active_page(window, cx);
+        self.show_sign_in(window, cx);
         self.after_internal_shown(window, cx);
         self.sync_chrome(window, cx);
     }
@@ -962,6 +983,7 @@ impl Render for BrowserWindow {
         let bar = self.bookmarks_bar(cx);
         let download_bar = self.download_bar(cx);
         let permission_bar = self.permission_bar(cx);
+        let popup_bar = self.popup_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -1010,6 +1032,9 @@ impl Render for BrowserWindow {
                     ),
                 ],
             )
+        } else if self.sign_in().is_some() {
+            // The page is hidden while it asks, so GPUI may draw here too.
+            self.auth_form.clone().into_any_element()
         } else if crashed {
             // The page is hidden while it is crashed, so GPUI may draw here too.
             message_page(
@@ -1172,6 +1197,7 @@ impl Render for BrowserWindow {
             })
             // Above the page, never over it: the content area shrinks (ADR-004).
             .children(permission_bar)
+            .children(popup_bar)
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
             .children(download_bar)

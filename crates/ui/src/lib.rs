@@ -1,6 +1,7 @@
 //! Reusable GPUI components for the browser chrome: tab strip, toolbar, omnibox, theme.
 //! Views take data and callbacks; they know nothing about the engine.
 
+pub mod auth_form;
 pub mod bookmarks_bar;
 pub mod bookmarks_page;
 pub mod clear_data_page;

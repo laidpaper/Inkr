@@ -1,8 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>NW test</title>
-<!-- Used by scripts/tabs-smoke.ps1: asks for a new window once loaded (target=_blank). -->
-<a id="l" target="_blank" href="https://www.rust-lang.org/">open</a>
-<script>
-  window.addEventListener('load', () => setTimeout(() => document.getElementById('l').click(), 300));
-</script>
+<!-- Used by scripts/tabs-smoke.ps1: a click anywhere asks for a new window (target=_blank). A script
+     alone may not: popups without a click are blocked. -->
+<a target="_blank" href="https://www.rust-lang.org/" style="display:block;width:100vw;height:100vh">open</a>

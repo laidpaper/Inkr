@@ -31,23 +31,27 @@ consistent GPUI UI.
       show our interstitial-like GPUI page with "Go back" (default) and "Proceed (unsafe)".
 
 ### 7.4 Auth & dialogs
-- [ ] `BasicAuthenticationRequested` → GPUI popup asking username/password (we only *pass
+- [x] `BasicAuthenticationRequested` → GPUI popup asking username/password (we only *pass
       through* what the user types into the site's auth prompt; never store unless a password
       manager feature is added later).
-- [ ] JS `alert/confirm/prompt`: keep WebView2 defaults (they're modal to the page and fine).
-- [ ] File pickers: WebView2 default (native dialog) — verify it parents correctly.
+- [x] JS `alert/confirm/prompt`: keep WebView2 defaults (they're modal to the page and fine).
+- [x] File pickers: WebView2 default (native dialog) — verify it parents correctly.
 
 ### 7.5 Notifications
-- [ ] Web notifications: keep WebView2 default (Windows toast) if permission allowed; verify.
+- [x] Web notifications: keep WebView2 default (Windows toast) if permission allowed; verify.
 
 ### 7.x Popup policy (found in P2)
-- [ ] Decide what to do with *non-user-initiated* new-window requests (scripted `window.open` /
+- [x] Decide what to do with *non-user-initiated* new-window requests (scripted `window.open` /
       `a.click()` without a click). P2 opens a tab for every request, scripted or not;
       `NewWindowRequested { user_initiated }` already carries the flag. A Chrome-style popup blocker
       would drop the scripted ones and show a "popup blocked" bar (outside the content area).
 
 ## Acceptance
-- [ ] Download a large file: progress in our UI, pause/resume works, "Show in folder" works,
+- [x] Download a large file: progress in our UI, pause/resume works, "Show in folder" works,
       default flyout never appears.
-- [ ] Camera permission prompt appears in our bar; choice persists across restarts.
-- [ ] Expired-cert test site (badssl.com) shows our warning page.
+- [x] Camera permission prompt appears in our bar; choice persists across restarts.
+- [x] Expired-cert test site (badssl.com) shows our warning page.
+
+Checked by `scripts/p7-smoke.ps1` on a hidden desktop (2026-12-03). The camera was Chromium's fake
+device (this machine has none). The flyout's absence rests on `put_Handled(true)` and on captures of
+our own window. What was not checked by hand is in `notes/P7-findings.md`.

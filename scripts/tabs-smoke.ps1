@@ -24,6 +24,16 @@ public class T {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public delegate bool Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  // The WebView2 window that receives the visible page's mouse input.
+  public static IntPtr PageWindow(IntPtr root) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(root, (h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (IsWindowVisible(h) && s.ToString() == "Chrome_RenderWidgetHostHWND") found = h; return true; }, IntPtr.Zero);
+    return found;
+  }
 }
 "@
 [T]::SetProcessDPIAware() | Out-Null
@@ -43,10 +53,10 @@ Start-Sleep -Milliseconds 800
 
 function Pack($x, $y) { return [IntPtr](((($y -band 0xFFFF) -shl 16) -bor ($x -band 0xFFFF))) }
 function Title() { $sb = New-Object System.Text.StringBuilder 512; [T]::GetWindowText($h, $sb, 512) | Out-Null; return $sb.ToString() }
-function Click($cx, $cy) {   # a client-area click, as GPUI receives it
-  foreach ($i in 1..2) { [T]::PostMessage($h, 0x200, [IntPtr]0, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 150 }
-  [T]::PostMessage($h, 0x201, [IntPtr]1, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 80
-  [T]::PostMessage($h, 0x202, [IntPtr]0, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 500
+function Click($cx, $cy, $to = $h) {   # a client-area click, as GPUI receives it
+  foreach ($i in 1..2) { [T]::PostMessage($to, 0x200, [IntPtr]0, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 150 }
+  [T]::PostMessage($to, 0x201, [IntPtr]1, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 80
+  [T]::PostMessage($to, 0x202, [IntPtr]0, (Pack $cx $cy)) | Out-Null; Start-Sleep -Milliseconds 500
 }
 function TypeText($text) { foreach ($c in $text.ToCharArray()) { [T]::PostMessage($h, 0x102, [IntPtr][int]$c, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 35 } }
 function Enter() { [T]::PostMessage($h, 0x100, [IntPtr]0x0D, [IntPtr]0x001C0001) | Out-Null; Start-Sleep -Milliseconds 60; [T]::PostMessage($h, 0x101, [IntPtr]0x0D, [IntPtr]0xC01C0001) | Out-Null }
@@ -107,8 +117,9 @@ Click (TabX 2) 26   # a new tab opens right after the ACTIVE tab, so make the la
 Click (PlusX 2) 26
 TypeText $fixture; Enter
 Check "the opener page loaded"          (WaitTitle "NW test" 20)
+Start-Sleep -Seconds 1
+Click 400 400 ([T]::PageWindow($h))
 $opened = WaitTitle "Rust Programming Language" 20
-if (-not $opened) { "  (note: a scripted click may be treated as a blocked popup; a real click is needed)" }
 Check "a page-requested new window opened a tab that loaded rust-lang.org" $opened
 Click (TabX 3) 26
 Check "the opener tab (3) still shows its own page" (WaitTitle "NW test" 3)
@@ -132,7 +143,6 @@ Capture "2_after_crash_active_tab"
 foreach ($k in 1..4) { Click (TabX $k) 26; Start-Sleep -Milliseconds 800; Capture ("2_tab" + $k) }
 
 "--- reload recovers a crashed tab"
-# (Skip tab 3: its page asks for a new window every time it loads, so reloading it opens another tab.)
 foreach ($k in 1, 2, 4) {
   Click (TabX $k) 26; Start-Sleep -Milliseconds 600
   Click 111 70   # the toolbar Reload button reloads the active tab
