@@ -9,6 +9,7 @@ pub use webview2::{
     downloads,
     host::{EngineHost, EngineOptions},
     page::PageHandle,
+    permissions,
     popup::show_without_activating,
 };
 
@@ -40,6 +41,8 @@ pub trait PageView {
     /// Forgets the profile's cookies, caches and so on; ends with
     /// [`EngineEvent::BrowsingDataCleared`].
     fn clear_browsing_data(&self, request: ClearRequest);
+    /// Deletes the cookies and storage of one origin, then reloads the page.
+    fn clear_site_data(&self, origin: &str);
     /// Lists, adds, switches or removes the profile's extensions; ends with
     /// [`EngineEvent::Extensions`].
     fn manage_extensions(&self, op: ExtensionOp);

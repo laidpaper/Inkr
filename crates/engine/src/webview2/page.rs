@@ -24,7 +24,7 @@ use super::{
     blocking, clear_data, downloads, extensions,
     find::Finder,
     handlers::{self, Tokens},
-    modules,
+    modules, site_data,
     util::hstring,
 };
 use crate::PageView;
@@ -109,6 +109,7 @@ enum Cmd {
     ClearData(ClearRequest),
     Extensions(ExtensionOp),
     ReadModules(PathBuf, String),
+    ClearSiteData(String),
     Focus,
 }
 
@@ -256,6 +257,9 @@ impl PageView for PageHandle {
     fn clear_browsing_data(&self, request: ClearRequest) {
         self.send(Cmd::ClearData(request));
     }
+    fn clear_site_data(&self, origin: &str) {
+        self.send(Cmd::ClearSiteData(origin.to_owned()));
+    }
     fn manage_extensions(&self, op: ExtensionOp) {
         self.send(Cmd::Extensions(op));
     }
@@ -393,6 +397,7 @@ fn run(page: &Live, cmd: Cmd) {
                 clear_data::clear(webview, *request, tab, sender);
                 Ok(())
             }
+            Cmd::ClearSiteData(origin) => site_data::clear(webview, origin),
             Cmd::SetZoom(factor) => controller.SetZoomFactor(*factor),
             Cmd::Find(term) => with_finder(&|f| f.start(term)),
             Cmd::FindStep { forward } => with_finder(&|f| f.step(*forward)),

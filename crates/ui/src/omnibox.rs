@@ -32,6 +32,8 @@ pub enum OmniboxEvent {
     ToggleBookmark,
     /// The content-blocking shield was clicked.
     OpenShield,
+    /// The icon left of the address was clicked.
+    OpenSiteInfo,
     /// The zoom badge was clicked.
     ResetZoom,
     /// The user changed the text (typing, pasting, deleting; not the address being put in).
@@ -230,6 +232,7 @@ impl Render for Omnibox {
             (Some(_), false) => Icon::Info,
         };
         let pill_bg = if focused { p.field_focus } else { p.field };
+        let web = inkr_core::origin_of(&self.url).is_some();
 
         // Idle text: host at full strength, path/query dimmed; or the placeholder.
         let idle_text = match parts {
@@ -298,7 +301,24 @@ impl Render for Omnibox {
             .gap(px(8.))
             .text_size(px(type_scale::UI_L))
             .text_color(p.text)
-            .child(site_icon.svg(metrics::ICON_OMNIBOX, p.text_3))
+            .child({
+                let hover = p.hover;
+                div()
+                    .id("omnibox-site")
+                    .flex_none()
+                    .size(px(24.))
+                    .mx(px(-4.))
+                    .rounded(px(metrics::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(web, |d| {
+                        d.cursor_pointer().hover(move |s| s.bg(hover)).on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::OpenSiteInfo)),
+                        )
+                    })
+                    .child(site_icon.svg(metrics::ICON_OMNIBOX, p.text_3))
+            })
             .child({
                 // Records where the pill is, for the suggestions window.
                 let bounds = self.bounds.clone();

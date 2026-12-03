@@ -18,12 +18,12 @@ consistent GPUI UI.
 - [x] Tab with active download is never discarded (P4 policy hook).
 
 ### 7.2 Permissions
-- [ ] Handle `PermissionRequested`: kinds (camera, mic, geolocation, notifications, clipboard
+- [x] Handle `PermissionRequested`: kinds (camera, mic, geolocation, notifications, clipboard
       read, multiple downloads, etc.). Take a deferral; show a GPUI **permission bar above the
       content area**: "example.com wants to use your camera — Allow / Block", remember choice.
-- [ ] Persist per-origin decisions (`site_permissions` table). Apply saved decisions
+- [x] Persist per-origin decisions (`site_permissions` table). Apply saved decisions
       immediately without UI.
-- [ ] Site info popup (click lock icon in omnibox): connection secure?, permissions toggles,
+- [x] Site info popup (click lock icon in omnibox): connection secure?, permissions toggles,
       clear site data.
 
 ### 7.3 Security indicators

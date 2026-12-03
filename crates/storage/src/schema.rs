@@ -49,6 +49,13 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX downloads_time ON downloads(started_at);
     ",
+    // v3
+    "
+    CREATE TABLE site_permissions (
+      origin TEXT NOT NULL, kind TEXT NOT NULL, allowed INTEGER NOT NULL,
+      PRIMARY KEY (origin, kind)
+    );
+    ",
 ];
 
 /// The schema version this build produces.
@@ -102,6 +109,7 @@ mod tests {
             "history",
             "history_fts",
             "kv",
+            "site_permissions",
             "site_settings",
             "visits",
         ] {

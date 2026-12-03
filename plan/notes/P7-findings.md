@@ -14,3 +14,15 @@
   files or Explorer.
 - Not checked: a download that fails midway and is resumed; a `target=_blank` download leaves an
   empty tab behind.
+
+## 7.2 Permissions
+- `EngineEvent::PermissionRequested` + `inkr_engine::permissions::answer`. `SavesInProfile` is set
+  to false, so `site_permissions` is the only memory. Answers WebView2 had saved in the profile
+  before P7 stay in force there and are not listed.
+- A private window starts with the profile's refusals only.
+- The site menu reopens 150 ms after a choice: opened at once it is closed by the window being made
+  active again.
+- "Clear site data": cookies through the cookie manager, the rest through DevTools
+  `Storage.clearDataForOrigin`; saved permissions are kept.
+- This machine reports no camera (`NotFoundError`, no request raised). The scripted run adds
+  `--use-fake-device-for-media-stream`; a real camera or microphone was not tried.

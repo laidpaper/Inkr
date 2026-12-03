@@ -18,6 +18,8 @@ $dl = Join-Path $OutDir "p7-downloads-$PID"
 Remove-Item $dl -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dl | Out-Null
 $env:INKR_DOWNLOAD_DIR = $dl
+# A made-up camera (never a real one): the engine asks for permission all the same.
+$env:INKR_BROWSER_ARGS = "--use-fake-device-for-media-stream"
 
 function Size($name) { $f = Join-Path $dl $name; if (Test-Path $f) { return (Get-Item $f).Length } else { return -1 } }
 # Bytes on disk in the download folder, finished or not.
@@ -28,6 +30,12 @@ function WaitState($state, $count, $seconds = 20) {
   while ((Get-Date) -lt $end) { if ((States $state) -ge $count) { return $true }; Start-Sleep -Milliseconds 200 }
   return $false
 }
+# The icon left of the address, and the buttons of the bar that asks (below the bookmarks bar).
+$SiteIcon = 144
+$AskY = 157
+$AskAllow = 1058
+$AskBlock = 1166
+$AskClose = 1238
 # The bar's buttons (1280x800 window): first slot, second slot, show in folder, all, close.
 $BarY = 772
 function Bar-First() { Click 848 $BarY }
@@ -128,6 +136,60 @@ try {
     [W]::PostMessage($dialog, 0x10, [IntPtr]0, [IntPtr]0) | Out-Null
     Check "closing it drops the download" (WaitLog "download not wanted" 10)
   }
+  "--- 7.2 permissions"
+  Send-Key "go $base/perm?what=camera"
+  Check "asking for the camera shows our bar" (WaitLog "permission asked.*kind=.?camera" 20)
+  Start-Sleep -Seconds 1
+  Check "and the page waits" ((Title) -match "^asking")
+  Capture "p7-permission-bar"
+  Click $AskBlock $AskY
+  Check "Block refuses it" (WaitTitle "^camera NotAllowedError" 10)
+  Capture "p7-permission-answered"
+  Send-Key "go $base/perm?what=camera&again"
+  Check "the saved answer is used without asking" ((WaitLog "permission answered as saved.*camera.*allow=false" 10) -and (WaitTitle "^camera NotAllowedError" 10))
+  Send-Key "go $base/perm?what=notify"
+  Check "notifications are asked about too" (WaitLog "permission asked.*notifications" 20)
+  Start-Sleep -Seconds 1
+  Click $AskAllow $AskY
+  Check "Allow grants it" (WaitTitle "^notify granted" 10)
+  Send-Key "go $base/perm?what=notify&host=other"
+  Send-Key "go http://127.0.0.1:$port/perm?what=notify"
+  Check "another site is asked for itself" (WaitLog "permission asked.*origin=.?http://127.0.0.1" 20)
+  Start-Sleep -Seconds 1
+  Click $AskClose $AskY
+  Check "closing the bar refuses for now" (WaitTitle "^notify (denied|default)" 10)
+  $asked = LogCount "permission asked.*origin=.?http://127.0.0.1"
+  Send-Key "go http://127.0.0.1:$port/perm?what=notify&again"
+  Start-Sleep -Seconds 3
+  Check "and it asks again next time" ((LogCount "permission asked.*origin=.?http://127.0.0.1") -gt $asked)
+  Send-Key "go $base/page"
+  Check "leaving the page takes the question away" (WaitTitle "^dl page" 10)
+  Restart-App "p7"
+  Send-Key "go $base/perm?what=camera&restarted"
+  Check "the choice persists across restarts" ((WaitTitle "^camera NotAllowedError" 20) -and (LogCount "permission asked") -eq 0)
+
+  "--- 7.2 the site menu"
+  Send-Key "go $base/store?set"
+  Check "the page stores a cookie and local data" (WaitTitle "^store cookie=1 local=1" 20)
+  Send-Key "go $base/store"
+  Check "which a page without ?set finds again" (WaitTitle "^store cookie=1 local=1" 20)
+  Start-Sleep -Seconds 1
+  Click $SiteIcon 71
+  $menu = (Find-Popups)[0]
+  Check "the icon left of the address opens the site menu" ($null -ne $menu)
+  Capture "p7-site-menu" $menu
+  Click 100 74 $menu
+  Check "a click on Camera: blocked forgets it" (WaitLog "site permission .*camera.*allowed=None" 5)
+  Start-Sleep -Milliseconds 800
+  $menu = @(Find-Popups)[0]
+  Check "and the menu shows again" ($null -ne $menu)
+  if ($menu) {
+    $r = New-Object W+Rect
+    [W]::GetWindowRect($menu, [ref]$r) | Out-Null
+    Click 100 ($r.Bottom - $r.Top - 1 - 6 - 18) $menu
+  }
+  Check "Clear site data deletes it and reloads" ((WaitLog "site data cleared" 10) -and (WaitTitle "^store cookie=0 local=0" 15))
+
   Stop-App
 } finally {
   try { Invoke-WebRequest "$base/quit" -UseBasicParsing | Out-Null } catch {}
@@ -136,5 +198,6 @@ try {
   if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force }
   Remove-Item $dl -Recurse -Force -ErrorAction SilentlyContinue
   $env:INKR_DOWNLOAD_DIR = $null
+  $env:INKR_BROWSER_ARGS = $null
 }
 Finish

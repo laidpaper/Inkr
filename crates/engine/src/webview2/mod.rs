@@ -10,5 +10,7 @@ mod handlers;
 pub mod host;
 mod modules;
 pub mod page;
+pub mod permissions;
 pub mod popup;
+mod site_data;
 mod util;

@@ -9,6 +9,7 @@ mod downloads;
 mod error;
 mod history;
 mod kv;
+mod permissions;
 mod schema;
 mod site_settings;
 mod suggestions;
@@ -27,6 +28,7 @@ pub mod queries {
     pub use crate::downloads::*;
     pub use crate::history::*;
     pub use crate::kv::*;
+    pub use crate::permissions::*;
     pub use crate::schema::{migrate, SCHEMA_VERSION};
     pub use crate::site_settings::*;
     pub use crate::suggestions::suggest;

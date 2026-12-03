@@ -16,6 +16,15 @@ $serve = {
   try {
     if ($path -eq "/page") {
       Send "<!doctype html><meta charset=utf-8><title>dl page</title><h1>Downloads</h1>"
+    } elseif ($path -eq "/perm") {
+      # Asks for ?what=; the title says what became of it.
+      Send ("<!doctype html><meta charset=utf-8><title>asking</title><h1>Permissions</h1><script>const w=new URLSearchParams(location.search).get('what');" +
+        "const done=r=>document.title=w+' '+r;" +
+        "if(w=='camera')navigator.mediaDevices.getUserMedia({video:true}).then(s=>{s.getTracks().forEach(t=>t.stop());done('granted')},e=>done(e.name));" +
+        "if(w=='notify')Notification.requestPermission().then(done);" +
+        "if(w=='state')navigator.permissions.query({name:'camera'}).then(s=>done(s.state));</script>")
+    } elseif ($path -eq "/store") {
+      Send "<!doctype html><meta charset=utf-8><title>loading</title><script>if(location.search=='?set'){document.cookie='kept=1; max-age=600; path=/';localStorage.kept='1'}document.title='store cookie='+(document.cookie.includes('kept')?1:0)+' local='+(localStorage.kept||0)</script>"
     } elseif ($path -like "/file/*") {
       # A download of ?mb= megabytes, sent in 64 KB pieces ?ms= apart. Ranges are honoured, so an
       # interrupted download can be taken up again.

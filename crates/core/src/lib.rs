@@ -10,6 +10,7 @@ mod fullscreen;
 mod geometry;
 mod internal;
 mod lifecycle;
+mod permissions;
 mod profiles;
 mod session;
 mod shortcuts;
@@ -36,6 +37,7 @@ pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
 pub use internal::{internal_page, is_internal_url, InternalPage, INTERNAL_SCHEME};
 pub use lifecycle::{plan as plan_lifecycle, Policy as LifecyclePolicy, Transition};
+pub use permissions::{origin_label, origin_of, PermissionKind, RequestId};
 pub use profiles::{
     is_profile_id, LaunchOptions, ProfileInfo, Profiles, DEFAULT_PROFILE_ID, PROFILE_COLORS,
 };

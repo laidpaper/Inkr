@@ -44,6 +44,7 @@ mod find;
 mod fullscreen;
 mod history;
 mod lifecycle;
+mod permissions;
 mod popup_menu;
 mod scriptlets;
 mod shield;
@@ -79,6 +80,8 @@ pub struct BrowserWindow {
     downloads_page: Entity<DownloadsPage>,
     /// The downloads still going that started in this window's tabs.
     running_downloads: Vec<(TabId, DownloadId)>,
+    /// Permission requests waiting for the user.
+    asks: Vec<permissions::Ask>,
     extensions_page: Entity<ExtensionsPage>,
     /// The extension operation under way, and how many there have been.
     extension_op: Option<extensions::Running>,
@@ -241,6 +244,7 @@ impl BrowserWindow {
             extensions_page,
             downloads_page,
             running_downloads: Vec::new(),
+            asks: Vec::new(),
             extension_op: None,
             extension_ops: 0,
             converting: None,
@@ -311,6 +315,8 @@ impl BrowserWindow {
         self.favicons.retain(|id, _| state.tab(*id).is_some());
         self.zoom_hosts.retain(|id, _| state.tab(*id).is_some());
         self.load_started.retain(|id, _| state.tab(*id).is_some());
+        let open: Vec<TabId> = self.pages.keys().copied().collect();
+        self.drop_asks(|tab| !open.contains(&tab));
         self.apply_visibility();
     }
 
@@ -330,6 +336,7 @@ impl BrowserWindow {
     }
 
     fn close_all_pages(&mut self) {
+        self.drop_asks(|_| true);
         for page in self.pages.values() {
             page.close();
         }
@@ -442,6 +449,8 @@ impl BrowserWindow {
             EngineEvent::ProcessFailed { .. } | EngineEvent::LoadingChanged { .. } => {
                 match &event {
                     EngineEvent::LoadingChanged { loading: true, .. } => {
+                        // What the page that is going away asked for.
+                        self.drop_asks(|t| t == tab);
                         self.load_started.insert(tab, Instant::now());
                     }
                     EngineEvent::LoadingChanged {
@@ -471,6 +480,9 @@ impl BrowserWindow {
             // the app adopts it.
             EngineEvent::ZoomChanged(factor) => self.page_zoom_changed(tab, factor, cx),
             EngineEvent::TitleChanged(title) => self.record_title(tab, &title, cx),
+            EngineEvent::PermissionRequested { request, url, kind } => {
+                self.on_permission_request(tab, request, &url, kind, cx)
+            }
             EngineEvent::FindResult { active, total } if self.finding == Some(tab) => {
                 self.find_bar.update(cx, |bar, cx| {
                     bar.set_result(Some((active, total)), cx);
@@ -529,6 +541,7 @@ impl BrowserWindow {
             OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
             OmniboxEvent::OpenShield => self.open_shield_menu(window, cx),
+            OmniboxEvent::OpenSiteInfo => self.open_site_menu(window, cx),
             OmniboxEvent::ResetZoom => {
                 self.set_active_zoom(|_| DEFAULT_ZOOM, window, cx);
                 self.focus_active_page(window, cx);
@@ -931,6 +944,7 @@ impl Render for BrowserWindow {
 
         let bar = self.bookmarks_bar(cx);
         let download_bar = self.download_bar(cx);
+        let permission_bar = self.permission_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -1118,6 +1132,7 @@ impl Render for BrowserWindow {
                 d.child(tab_strip).child(toolbar).children(bar)
             })
             // Above the page, never over it: the content area shrinks (ADR-004).
+            .children(permission_bar)
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
             .children(download_bar)

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::{
     downloads::{DownloadEvent, DownloadId},
     extension::ExtensionOutcome,
+    permissions::{PermissionKind, RequestId},
     shortcuts::ShortcutKey,
     tab::TabId,
 };
@@ -64,6 +65,12 @@ pub enum EngineEvent {
     Download {
         id: DownloadId,
         event: DownloadEvent,
+    },
+    /// The page asks for a permission. It waits until the engine is told the answer.
+    PermissionRequested {
+        request: RequestId,
+        url: String,
+        kind: PermissionKind,
     },
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),

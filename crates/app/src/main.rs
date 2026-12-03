@@ -9,6 +9,7 @@ mod downloads;
 mod extensions;
 mod keymap;
 mod perf;
+mod permissions;
 mod profile;
 mod session;
 mod shields;
@@ -71,6 +72,7 @@ fn main() {
             bookmarks::init(cx);
             session::init(cx);
             site_zoom::init(cx);
+            permissions::init(cx);
             shields::init(cx);
             extensions::init(cx);
             gpui_component::init(cx);
