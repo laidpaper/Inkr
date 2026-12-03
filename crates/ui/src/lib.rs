@@ -5,6 +5,8 @@ pub mod bookmarks_bar;
 pub mod bookmarks_page;
 pub mod clear_data_page;
 pub mod context_menu;
+pub mod download_bar;
+pub mod downloads_page;
 pub mod extensions_page;
 pub mod find_bar;
 pub mod fonts;

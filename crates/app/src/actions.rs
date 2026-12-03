@@ -37,6 +37,7 @@ gpui::actions!(
         NewWindow,
         NewPrivateWindow,
         OpenClearData,
+        OpenDownloads,
         ToggleFullscreen,
     ]
 );

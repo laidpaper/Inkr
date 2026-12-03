@@ -41,6 +41,14 @@ const MIGRATIONS: &[&str] = &[
       INSERT INTO history_fts(rowid, url, title) VALUES (new.id, new.url, new.title);
     END;
     ",
+    // v2
+    "
+    CREATE TABLE downloads (
+      id INTEGER PRIMARY KEY, url TEXT NOT NULL, path TEXT NOT NULL, total_bytes INTEGER,
+      received_bytes INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, started_at INTEGER NOT NULL
+    );
+    CREATE INDEX downloads_time ON downloads(started_at);
+    ",
 ];
 
 /// The schema version this build produces.
@@ -90,6 +98,7 @@ mod tests {
             .expect("rows");
         for table in [
             "bookmarks",
+            "downloads",
             "history",
             "history_fts",
             "kv",

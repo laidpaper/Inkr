@@ -35,6 +35,9 @@ pub struct Tab {
     pub zoom: f64,
     /// Requests refused by content filtering on the page now shown.
     pub blocked: u32,
+    /// Something of the page is under way (a download, a question to the user), so it must keep
+    /// running.
+    pub busy: bool,
 }
 
 impl Tab {
@@ -61,6 +64,7 @@ impl Tab {
             muted: false,
             zoom: crate::zoom::DEFAULT_ZOOM,
             blocked: 0,
+            busy: false,
         }
     }
 }

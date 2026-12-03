@@ -41,12 +41,14 @@ pub enum Transition {
 }
 
 /// Whether a tab may be touched at all. Never the active one, one playing sound, one that is
-/// loading or crashed (its page is busy or already unusable), nor a pinned one if the policy says so.
+/// loading or crashed (its page is busy or already unusable), one with a download or a
+/// question under way, nor a pinned one if the policy says so.
 fn eligible(tab: &Tab, active: Option<TabId>, policy: &Policy) -> bool {
     let protected = active == Some(tab.id)
         || tab.audible
         || tab.loading
         || tab.crashed
+        || tab.busy
         || tab.is_internal()
         || (policy.keep_pinned && tab.pinned);
     !protected
@@ -166,12 +168,13 @@ mod tests {
 
     #[test]
     fn what_must_never_be_touched() {
-        let (mut tabs, now) = tabs(&[5000, 5000, 5000, 5000, 5000, 0]);
+        let (mut tabs, now) = tabs(&[5000, 5000, 5000, 5000, 5000, 5000, 0]);
         tabs[0].audible = true;
         tabs[1].pinned = true;
         tabs[2].loading = true;
         tabs[3].crashed = true;
-        // tab 4 is the only ordinary one; tab 5 is active.
+        tabs[5].busy = true;
+        // tab 4 is the only ordinary one; tab 6 is active.
         let active = tabs.last().map(|t| t.id);
         let plan = plan(&tabs, active, now, &Policy::default());
         assert_eq!(ids(&plan, Transition::Discard), [4]);

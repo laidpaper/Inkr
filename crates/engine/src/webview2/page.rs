@@ -21,7 +21,7 @@ use windows::{
 };
 
 use super::{
-    blocking, clear_data, extensions,
+    blocking, clear_data, downloads, extensions,
     find::Finder,
     handlers::{self, Tokens},
     modules,
@@ -290,8 +290,33 @@ impl PageView for PageHandle {
         // Take the state out first and drop it after the borrow ends: closing the controller can
         // re-enter event handlers.
         let old = std::mem::replace(&mut self.inner.borrow_mut().state, State::Closed);
-        drop(old);
+        match old {
+            State::Ready(ready) => retire(ready),
+            other => drop(other),
+        }
     }
+}
+
+/// Closes a page, or sets it aside while it still has a download going.
+fn retire(mut ready: Box<Ready>) {
+    let key = downloads::page_key(&ready.webview);
+    if !downloads::is_busy(key) {
+        drop(ready);
+        return;
+    }
+    tracing::info!("page kept until its downloads are over");
+    // Nothing more is heard from it, and it shows and plays nothing.
+    ready.finder = None;
+    std::mem::take(&mut ready.tokens).remove(&ready.controller, &ready.webview);
+    // SAFETY: live interfaces on their creating thread.
+    unsafe {
+        let _ = ready.controller.SetIsVisible(false);
+        if let Ok(webview8) = ready.webview.cast::<ICoreWebView2_8>() {
+            let _ = webview8.SetIsMuted(true);
+        }
+        let _ = ready.webview.Navigate(&hstring("about:blank"));
+    }
+    downloads::park(key, ready);
 }
 
 fn to_rect(r: RectI32) -> RECT {

@@ -5,6 +5,7 @@
 
 mod bookmarks;
 mod db;
+mod downloads;
 mod error;
 mod history;
 mod kv;
@@ -14,6 +15,7 @@ mod suggestions;
 
 pub use bookmarks::{BookmarkKind, BookmarkNode};
 pub use db::{Reply, Storage};
+pub use downloads::DownloadRecord;
 pub use error::{Result, StorageError};
 pub use history::{HistoryEntry, HistoryFilter};
 pub use rusqlite::Connection;
@@ -22,6 +24,7 @@ pub use suggestions::{frecency, Suggestion, SuggestionKind};
 /// The queries, grouped by what they are about.
 pub mod queries {
     pub use crate::bookmarks::*;
+    pub use crate::downloads::*;
     pub use crate::history::*;
     pub use crate::kv::*;
     pub use crate::schema::{migrate, SCHEMA_VERSION};

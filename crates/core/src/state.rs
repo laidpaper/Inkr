@@ -373,6 +373,7 @@ impl BrowserState {
             EngineEvent::BlockedCountChanged(count) => tab.blocked = *count,
             // Handled by the app, which owns the pages and windows.
             EngineEvent::NewWindowRequested { .. }
+            | EngineEvent::Download { .. }
             | EngineEvent::BrowsingDataCleared { .. }
             | EngineEvent::ModulesRead(_)
             | EngineEvent::Extensions(_)

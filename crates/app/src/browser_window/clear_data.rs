@@ -37,6 +37,10 @@ impl BrowserWindow {
             to_ms: now,
         };
         tracing::info!(?period, ?kinds, "clearing browsing data");
+        if kinds.downloads {
+            let from = request.from_ms.unwrap_or(i64::MIN);
+            crate::downloads::model(cx).update(cx, |m, cx| m.clear_since(from, cx));
+        }
         if kinds.history {
             let from = request.from_ms.unwrap_or(i64::MIN);
             data::storage(cx)

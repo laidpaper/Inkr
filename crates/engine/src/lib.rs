@@ -6,6 +6,7 @@ pub mod webview2;
 pub use error::EngineError;
 pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{
+    downloads,
     host::{EngineHost, EngineOptions},
     page::PageHandle,
     popup::show_without_activating,

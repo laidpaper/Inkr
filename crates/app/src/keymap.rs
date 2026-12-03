@@ -66,6 +66,7 @@ pub fn action_for(key: ShortcutKey) -> Option<Box<dyn Action>> {
         K::NewWindow => Box::new(a::NewWindow),
         K::NewPrivateWindow => Box::new(a::NewPrivateWindow),
         K::ClearData => Box::new(a::OpenClearData),
+        K::Downloads => Box::new(a::OpenDownloads),
         K::SelectTab(_) => return None,
     })
 }

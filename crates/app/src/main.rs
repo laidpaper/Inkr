@@ -5,6 +5,7 @@ mod app_windows;
 mod bookmarks;
 mod browser_window;
 mod data;
+mod downloads;
 mod extensions;
 mod keymap;
 mod perf;
@@ -66,6 +67,7 @@ fn main() {
             perf::stage("platform_ready");
             data::init(cx);
             profile::init(cx);
+            downloads::init(cx);
             bookmarks::init(cx);
             session::init(cx);
             site_zoom::init(cx);

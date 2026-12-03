@@ -23,7 +23,7 @@ use windows::{
 };
 
 use super::{
-    context_menu,
+    context_menu, downloads,
     util::{read_bool, read_stream, read_string},
 };
 
@@ -59,6 +59,7 @@ pub(super) struct Tokens {
     /// "Playing audio" and "muted" changes.
     audio: Option<(i64, i64)>,
     context_menu: Option<i64>,
+    downloads: Option<i64>,
 }
 
 /// Whether `key` is held down, as of the keyboard message being handled.
@@ -100,6 +101,9 @@ impl Tokens {
             }
             if let Some(token) = self.context_menu {
                 context_menu::remove(webview, token);
+            }
+            if let Some(token) = self.downloads {
+                downloads::unregister(webview, token);
             }
             if let Some(token) = self.got_focus {
                 let _ = controller.remove_GotFocus(token);
@@ -351,6 +355,11 @@ pub(super) fn register(
     match context_menu::register(webview, tab, tx) {
         Ok(token) => tokens.context_menu = Some(token),
         Err(e) => tracing::info!(error = %e, "the page context menu stays unchanged"),
+    }
+
+    match downloads::register(webview, tab, tx) {
+        Ok(token) => tokens.downloads = Some(token),
+        Err(e) => tracing::info!(error = %e, "downloads stay with WebView2's own flyout"),
     }
 
     // Keys pressed while the page has focus never reach GPUI, so the app's shortcuts are caught

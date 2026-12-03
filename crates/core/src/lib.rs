@@ -2,6 +2,7 @@
 
 mod clear_data;
 mod datefmt;
+mod downloads;
 mod events;
 mod extension;
 mod filtering;
@@ -20,6 +21,10 @@ mod zoom;
 pub use clear_data::{ClearKinds, ClearPeriod, ClearRequest};
 pub use datefmt::{
     civil_from_days, day_label, day_start_ms, days_from_civil, local_day, time_label,
+};
+pub use downloads::{
+    format_bytes, free_path, utc_seconds, DownloadControl, DownloadEvent, DownloadId, DownloadItem,
+    DownloadState,
 };
 pub use events::{EngineEvent, TabEvent};
 pub use extension::{

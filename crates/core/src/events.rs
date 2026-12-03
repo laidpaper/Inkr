@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
-use crate::{extension::ExtensionOutcome, shortcuts::ShortcutKey, tab::TabId};
+use crate::{
+    downloads::{DownloadEvent, DownloadId},
+    extension::ExtensionOutcome,
+    shortcuts::ShortcutKey,
+    tab::TabId,
+};
 
 /// An engine event together with the tab it belongs to. This is what travels over the engine ->
 /// UI channel; events for a tab that no longer exists are ignored by the receiver.
@@ -55,6 +60,11 @@ pub enum EngineEvent {
     ModulesRead(Result<String, String>),
     /// An operation on the profile's extensions finished.
     Extensions(Result<ExtensionOutcome, String>),
+    /// Something happened to a download the page started.
+    Download {
+        id: DownloadId,
+        event: DownloadEvent,
+    },
     /// How many requests content filtering has refused since the page started loading.
     BlockedCountChanged(u32),
     /// The zoom factor changed, by the app or by the user in the page (Ctrl+wheel).

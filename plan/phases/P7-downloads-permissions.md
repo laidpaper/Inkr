@@ -6,16 +6,16 @@ consistent GPUI UI.
 ## Tasks
 
 ### 7.1 Downloads
-- [ ] Handle `DownloadStarting` (ICoreWebView2_4). Decide path: default Downloads folder
+- [x] Handle `DownloadStarting` (ICoreWebView2_4). Decide path: default Downloads folder
       (`dirs::download_dir()`), dedupe names (`file (1).pdf`); setting "ask where to save".
-- [ ] `put_Handled(true)` to hide the default download flyout; keep the
+- [x] `put_Handled(true)` to hide the default download flyout; keep the
       `ICoreWebView2DownloadOperation` and subscribe to `BytesReceivedChanged`,
       `StateChanged`, `EstimatedEndTimeChanged`.
-- [ ] Emit `EngineEvent::Download*` events; `core::downloads::DownloadItem` model.
-- [ ] Downloads bar/panel **outside** the content area (bottom bar that shrinks content, or a
+- [x] Emit `EngineEvent::Download*` events; `core::downloads::DownloadItem` model.
+- [x] Downloads bar/panel **outside** the content area (bottom bar that shrinks content, or a
       popup window from a toolbar button). Progress, pause/resume/cancel, open, show in folder.
-- [ ] Downloads page (Ctrl+J) listing history (persist in SQLite `downloads` table — add migration).
-- [ ] Tab with active download is never discarded (P4 policy hook).
+- [x] Downloads page (Ctrl+J) listing history (persist in SQLite `downloads` table — add migration).
+- [x] Tab with active download is never discarded (P4 policy hook).
 
 ### 7.2 Permissions
 - [ ] Handle `PermissionRequested`: kinds (camera, mic, geolocation, notifications, clipboard

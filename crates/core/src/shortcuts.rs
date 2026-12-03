@@ -33,6 +33,7 @@ pub enum ShortcutKey {
     NewWindow,
     NewPrivateWindow,
     ClearData,
+    Downloads,
 }
 
 /// Keystrokes in GPUI's format (`ctrl-shift-t`, `alt-left`, `f6`, …), lower-case.
@@ -71,6 +72,7 @@ pub const BINDINGS: &[(ShortcutKey, &[&str])] = &[
     (ShortcutKey::NewWindow, &["ctrl-n"]),
     (ShortcutKey::NewPrivateWindow, &["ctrl-shift-n"]),
     (ShortcutKey::ClearData, &["ctrl-shift-delete"]),
+    (ShortcutKey::Downloads, &["ctrl-j"]),
 ];
 
 /// A key going down, as the engine sees it while the page has focus: a Windows virtual-key code
@@ -176,6 +178,7 @@ impl ShortcutKey {
                 | K::NewWindow
                 | K::NewPrivateWindow
                 | K::ClearData
+                | K::Downloads
                 | K::Fullscreen
         )
     }
@@ -193,6 +196,7 @@ impl ShortcutKey {
                 | K::NewWindow
                 | K::NewPrivateWindow
                 | K::ClearData
+                | K::Downloads
                 | K::Fullscreen
         )
     }

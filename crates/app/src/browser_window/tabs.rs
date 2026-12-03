@@ -275,6 +275,18 @@ impl BrowserWindow {
         tracing::info!("dump tabs={tabs:?} active={active:?}");
         tracing::info!("{}", self.suggest.describe());
         tracing::info!("dump shield={:?}", self.shield_state(cx));
+        {
+            let model = crate::downloads::model(cx);
+            let items = model.read(cx).items();
+            tracing::info!(
+                "dump downloads={} interrupted={}",
+                items.len(),
+                items
+                    .iter()
+                    .filter(|d| d.state == inkr_core::DownloadState::Interrupted)
+                    .count()
+            );
+        }
         let reply = crate::data::storage(cx).call(|conn| {
             use inkr_storage::queries::*;
             Ok((

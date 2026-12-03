@@ -45,7 +45,7 @@ A fast, lightweight desktop browser for Windows.
 | P4 — Performance & memory | [phases/P4-performance.md](phases/P4-performance.md) | ✅ Done (closed 2026-12-02 at the user's request). Built and measured (`notes/perf.md`): 50 tabs 3,335 → 360 MB engine memory, 200-tab strip 1.1 ms/frame. Not met: start to first frame 440 ms vs 300 ms (GPUI platform init, follow-up in `backlog.md`); 50 restored tabs wait for P5; audio tab for 20 min by hand |
 | P5 — History, bookmarks, sessions | [phases/P5-data.md](phases/P5-data.md) | ✅ Done (2026-12-02). History, bookmarks, session restore, suggestions and per-site zoom work and are checked by `scripts/p5-smoke.ps1` on a hidden desktop. Not done: import from Chrome/Edge, search-engine suggestions, inline autocomplete of the host (all in `backlog.md`) |
 | P6 — Privacy, ad-block, profiles | [phases/P6-privacy.md](phases/P6-privacy.md) | ✅ Done (2026-12-03). Blocking, per-site shield, profiles, private windows, clearing data; checked by `scripts/p6-smoke.ps1` and, with the real lists, `scripts/filters-real.ps1`. Generic hiding, uBlock Origin's scriptlets (`decisions/ADR-009`, `scripts/scriptlets-real.ps1`), a global switch and browser extensions (`decisions/ADR-010`) added the same day |
-| P7 — Downloads, permissions, dialogs | [phases/P7-downloads-permissions.md](phases/P7-downloads-permissions.md) | ⬜ Not started |
+| P7 — Downloads, permissions, dialogs | [phases/P7-downloads-permissions.md](phases/P7-downloads-permissions.md) | 🟨 In progress |
 | P8 — Settings, polish, packaging | [phases/P8-polish-packaging.md](phases/P8-polish-packaging.md) | ⬜ Not started |
 | P9 — Blitz reader mode (optional) | [phases/P9-blitz-reader.md](phases/P9-blitz-reader.md) | ⬜ Not started |
 

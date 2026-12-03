@@ -9,14 +9,15 @@ use gpui::{
 use inkr_core::{
     internal_page, is_internal_url,
     url_input::{host_of, resolve, view_source_url, DEFAULT_SEARCH_TEMPLATE},
-    zoom_in, zoom_out, zoom_percent, BrowserState, EngineEvent, Fullscreen, InternalPage,
-    LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle, WindowSnapshot,
-    DEFAULT_ZOOM, NEW_TAB_URL,
+    zoom_in, zoom_out, zoom_percent, BrowserState, DownloadId, EngineEvent, Fullscreen,
+    InternalPage, LifecyclePolicy, RectI32, ShortcutKey, Tab, TabEvent, TabId, TabLifecycle,
+    WindowSnapshot, DEFAULT_ZOOM, NEW_TAB_URL,
 };
 use inkr_engine::{EngineHost, EngineOptions, PageHandle, PageView as _};
 use inkr_ui::{
     bookmarks_page::BookmarksPage,
     clear_data_page::ClearDataPage,
+    downloads_page::DownloadsPage,
     extensions_page::ExtensionsPage,
     find_bar::FindBar,
     history_page::HistoryPage,
@@ -37,6 +38,7 @@ use crate::{
 mod app_menu;
 mod bookmarks;
 mod clear_data;
+mod downloads;
 mod extensions;
 mod find;
 mod fullscreen;
@@ -74,6 +76,9 @@ pub struct BrowserWindow {
     bookmarks: Entity<crate::bookmarks::Bookmarks>,
     bookmarks_page: Entity<BookmarksPage>,
     clear_data_page: Entity<ClearDataPage>,
+    downloads_page: Entity<DownloadsPage>,
+    /// The downloads still going that started in this window's tabs.
+    running_downloads: Vec<(TabId, DownloadId)>,
     extensions_page: Entity<ExtensionsPage>,
     /// The extension operation under way, and how many there have been.
     extension_op: Option<extensions::Running>,
@@ -121,6 +126,8 @@ impl BrowserWindow {
         let bookmarks_page = cx.new(|cx| BookmarksPage::new(window, cx));
         let clear_data_page = cx.new(|_| ClearDataPage::default());
         let extensions_page = cx.new(|_| ExtensionsPage::default());
+        let downloads_page = cx.new(|_| DownloadsPage::default());
+        let download_model = crate::downloads::model(cx);
         let focus_handle = cx.focus_handle();
 
         let blank = || {
@@ -168,6 +175,13 @@ impl BrowserWindow {
             cx.subscribe_in(&bookmarks_page, window, Self::on_bookmarks_page_event),
             cx.subscribe(&clear_data_page, Self::on_clear_data_event),
             cx.subscribe_in(&extensions_page, window, Self::on_extensions_event),
+            cx.subscribe_in(&downloads_page, window, |this, _, action, window, cx| {
+                this.download_action(*action, window, cx)
+            }),
+            cx.observe(&download_model, |this, _, cx| {
+                this.refresh_downloads_page(cx);
+                cx.notify();
+            }),
             cx.observe_in(&bookmarks, window, |this, _, window, cx| {
                 this.bookmarks_changed(window, cx)
             }),
@@ -191,6 +205,7 @@ impl BrowserWindow {
             if let Some(view) = view.upgrade() {
                 view.update(cx, |this, cx| {
                     this.close_suggestions(cx);
+                    this.abandon_downloads(cx);
                     this.close_all_pages();
                 });
             }
@@ -224,6 +239,8 @@ impl BrowserWindow {
             bookmarks_page,
             clear_data_page,
             extensions_page,
+            downloads_page,
+            running_downloads: Vec::new(),
             extension_op: None,
             extension_ops: 0,
             converting: None,
@@ -354,6 +371,11 @@ impl BrowserWindow {
         }
         if tab == clear_data::CLEARING_PAGE {
             self.on_clearing_event(event, cx);
+            return;
+        }
+        // A download goes on, and is reported, also when its tab is gone.
+        if let EngineEvent::Download { id, event } = event {
+            self.on_download_event(tab, id, event, window, cx);
             return;
         }
         // An event for a tab that was closed while it was in flight.
@@ -560,6 +582,7 @@ impl BrowserWindow {
         match page {
             Some(InternalPage::History) => self.refresh_history(window, cx),
             Some(InternalPage::Extensions) => self.refresh_extensions(window, cx),
+            Some(InternalPage::Downloads) => self.refresh_downloads_page(cx),
             Some(InternalPage::Bookmarks) => self.refresh_bookmarks_page(cx),
             Some(InternalPage::ClearData) => {
                 self.clear_data_page.update(cx, |page, cx| page.reset(cx))
@@ -907,6 +930,7 @@ impl Render for BrowserWindow {
         };
 
         let bar = self.bookmarks_bar(cx);
+        let download_bar = self.download_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -922,6 +946,7 @@ impl Render for BrowserWindow {
             // Pages of the browser itself are drawn by GPUI: there is no web page behind them.
             match internal_page(&tab.url) {
                 Some(InternalPage::History) => self.history_page.clone().into_any_element(),
+                Some(InternalPage::Downloads) => self.downloads_page.clone().into_any_element(),
                 Some(InternalPage::Extensions) => self.extensions_page.clone().into_any_element(),
                 Some(InternalPage::Bookmarks) => self.bookmarks_page.clone().into_any_element(),
                 Some(InternalPage::ClearData) => self.clear_data_page.clone().into_any_element(),
@@ -1009,6 +1034,9 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &OpenClearData, window, cx| {
                 this.open_internal(InternalPage::ClearData, window, cx)
             }))
+            .on_action(cx.listener(|this, _: &OpenDownloads, window, cx| {
+                this.open_internal(InternalPage::Downloads, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| {
                 this.open_internal(InternalPage::History, window, cx)
             }))
@@ -1092,6 +1120,7 @@ impl Render for BrowserWindow {
             // Above the page, never over it: the content area shrinks (ADR-004).
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
+            .children(download_bar)
     }
 }
 

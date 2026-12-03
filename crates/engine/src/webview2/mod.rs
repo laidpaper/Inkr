@@ -3,6 +3,7 @@
 mod blocking;
 mod clear_data;
 mod context_menu;
+pub mod downloads;
 mod extensions;
 mod find;
 mod handlers;
