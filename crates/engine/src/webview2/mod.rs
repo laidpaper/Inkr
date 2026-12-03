@@ -1,6 +1,7 @@
 //! WebView2 backend. The only place in the workspace that uses `windows` / `webview2_com`.
 
 mod blocking;
+pub mod certificates;
 mod clear_data;
 mod context_menu;
 pub mod downloads;

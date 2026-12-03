@@ -65,6 +65,8 @@ pub struct Omnibox {
     bookmark: Option<bool>,
     /// The shield: `None` on pages that are not filtered.
     shield: Option<Shield>,
+    /// The page came despite a bad certificate, or was refused for it.
+    unsafe_page: bool,
     /// The last text put in by the host, which is not an edit when it comes back as a change.
     set_text: SharedString,
     /// Whether suggestions are shown: then the arrow keys and Shift+Delete are theirs.
@@ -122,6 +124,7 @@ impl Omnibox {
             zoom: None,
             bookmark: None,
             shield: None,
+            unsafe_page: false,
             set_text: SharedString::default(),
             suggestions_open: false,
             bounds: Rc::new(Cell::new(Bounds::default())),
@@ -157,6 +160,14 @@ impl Omnibox {
     pub fn set_shield(&mut self, shield: Option<Shield>, cx: &mut Context<Self>) {
         if self.shield != shield {
             self.shield = shield;
+            cx.notify();
+        }
+    }
+
+    /// Marks the page as one whose certificate is not valid.
+    pub fn set_unsafe(&mut self, unsafe_page: bool, cx: &mut Context<Self>) {
+        if self.unsafe_page != unsafe_page {
+            self.unsafe_page = unsafe_page;
             cx.notify();
         }
     }
@@ -228,9 +239,11 @@ impl Render for Omnibox {
 
         let site_icon = match (&parts, self.url.starts_with("https://")) {
             (None, _) => Icon::Search,
+            (Some(_), _) if self.unsafe_page => Icon::CircleAlert,
             (Some(_), true) => Icon::Lock,
             (Some(_), false) => Icon::Info,
         };
+        let site_color = if self.unsafe_page { p.danger } else { p.text_3 };
         let pill_bg = if focused { p.field_focus } else { p.field };
         let web = inkr_core::origin_of(&self.url).is_some();
 
@@ -317,7 +330,7 @@ impl Render for Omnibox {
                             cx.listener(|_, _, _, cx| cx.emit(OmniboxEvent::OpenSiteInfo)),
                         )
                     })
-                    .child(site_icon.svg(metrics::ICON_OMNIBOX, p.text_3))
+                    .child(site_icon.svg(metrics::ICON_OMNIBOX, site_color))
             })
             .child({
                 // Records where the pill is, for the suggestions window.

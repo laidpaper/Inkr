@@ -110,6 +110,7 @@ enum Cmd {
     Extensions(ExtensionOp),
     ReadModules(PathBuf, String),
     ClearSiteData(String),
+    ReportPage,
     Focus,
 }
 
@@ -257,6 +258,9 @@ impl PageView for PageHandle {
     fn clear_browsing_data(&self, request: ClearRequest) {
         self.send(Cmd::ClearData(request));
     }
+    fn report_page(&self) {
+        self.send(Cmd::ReportPage);
+    }
     fn clear_site_data(&self, origin: &str) {
         self.send(Cmd::ClearSiteData(origin.to_owned()));
     }
@@ -395,6 +399,10 @@ fn run(page: &Live, cmd: Cmd) {
             }
             Cmd::ClearData(request) => {
                 clear_data::clear(webview, *request, tab, sender);
+                Ok(())
+            }
+            Cmd::ReportPage => {
+                downloads::stay_on_page(webview, tab, sender);
                 Ok(())
             }
             Cmd::ClearSiteData(origin) => site_data::clear(webview, origin),

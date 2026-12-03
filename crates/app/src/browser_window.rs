@@ -37,6 +37,7 @@ use crate::{
 
 mod app_menu;
 mod bookmarks;
+mod certificates;
 mod clear_data;
 mod downloads;
 mod extensions;
@@ -82,6 +83,8 @@ pub struct BrowserWindow {
     running_downloads: Vec<(TabId, DownloadId)>,
     /// Permission requests waiting for the user.
     asks: Vec<permissions::Ask>,
+    /// Tabs whose page was refused for its certificate; the warning shows instead of the page.
+    refused: HashMap<TabId, certificates::Refused>,
     extensions_page: Entity<ExtensionsPage>,
     /// The extension operation under way, and how many there have been.
     extension_op: Option<extensions::Running>,
@@ -245,6 +248,7 @@ impl BrowserWindow {
             downloads_page,
             running_downloads: Vec::new(),
             asks: Vec::new(),
+            refused: HashMap::new(),
             extension_op: None,
             extension_ops: 0,
             converting: None,
@@ -315,6 +319,8 @@ impl BrowserWindow {
         self.favicons.retain(|id, _| state.tab(*id).is_some());
         self.zoom_hosts.retain(|id, _| state.tab(*id).is_some());
         self.load_started.retain(|id, _| state.tab(*id).is_some());
+        self.refused
+            .retain(|id, _| state.tab(*id).is_some_and(|t| !t.is_internal()));
         let open: Vec<TabId> = self.pages.keys().copied().collect();
         self.drop_asks(|tab| !open.contains(&tab));
         self.apply_visibility();
@@ -324,8 +330,9 @@ impl BrowserWindow {
     fn apply_visibility(&self) {
         let rect = self.content_rect.get();
         for (id, page) in &self.pages {
-            let show =
-                self.state.active == Some(*id) && self.state.tab(*id).is_some_and(|t| !t.crashed);
+            let show = self.state.active == Some(*id)
+                && self.state.tab(*id).is_some_and(|t| !t.crashed)
+                && !self.refused.contains_key(id);
             if show {
                 if let Some(rect) = rect {
                     page.set_bounds(rect);
@@ -451,6 +458,7 @@ impl BrowserWindow {
                     EngineEvent::LoadingChanged { loading: true, .. } => {
                         // What the page that is going away asked for.
                         self.drop_asks(|t| t == tab);
+                        self.refused.remove(&tab);
                         self.load_started.insert(tab, Instant::now());
                     }
                     EngineEvent::LoadingChanged {
@@ -480,6 +488,10 @@ impl BrowserWindow {
             // the app adopts it.
             EngineEvent::ZoomChanged(factor) => self.page_zoom_changed(tab, factor, cx),
             EngineEvent::TitleChanged(title) => self.record_title(tab, &title, cx),
+            EngineEvent::CertificateError { url, reason } => {
+                self.on_certificate_error(tab, url, reason, window, cx);
+                return;
+            }
             EngineEvent::PermissionRequested { request, url, kind } => {
                 self.on_permission_request(tab, request, &url, kind, cx)
             }
@@ -740,7 +752,12 @@ impl BrowserWindow {
         };
         let star = self.star_state(cx);
         let shield = self.shield_state(cx);
+        let unsafe_page = self
+            .state
+            .active_tab()
+            .is_some_and(|t| self.is_unsafe(t.id, &t.url));
         self.omnibox.update(cx, |omnibox, cx| {
+            omnibox.set_unsafe(unsafe_page, cx);
             omnibox.set_url(&url, cx);
             omnibox.set_zoom((zoom != 100).then_some(zoom), cx);
             omnibox.set_bookmark(star, cx);
@@ -950,12 +967,7 @@ impl Render for BrowserWindow {
         let crashed = active.is_some_and(|t| t.crashed);
         let content = if let Some(message) = self.error.clone() {
             // No page exists, so GPUI may draw in the content area (no airspace issue).
-            message_page(
-                &p,
-                "The web view could not start",
-                message,
-                None::<(&'static str, Callback)>,
-            )
+            message_page(&p, "The web view could not start", message, Vec::new())
         } else if let Some(tab) = active.filter(|t| t.is_internal()) {
             // Pages of the browser itself are drawn by GPUI: there is no web page behind them.
             match internal_page(&tab.url) {
@@ -968,19 +980,46 @@ impl Render for BrowserWindow {
                     &p,
                     "No such page",
                     format!("{} is not a page of Inkr.", tab.url).into(),
-                    None::<(&'static str, Callback)>,
+                    Vec::new(),
                 ),
             }
+        } else if let Some((id, refused)) =
+            active.and_then(|t| self.refused.get(&t.id).map(|r| (t.id, r.clone())))
+        {
+            // The page is hidden while it is refused, so GPUI may draw here too.
+            message_page(
+                &p,
+                "Your connection is not private",
+                format!(
+                    "{} {} Someone could be reading or changing what you send.",
+                    refused.url, refused.reason
+                )
+                .into(),
+                vec![
+                    (
+                        "Go back",
+                        Self::callback(&view, move |this, window, cx| {
+                            this.leave_refused(id, window, cx)
+                        }),
+                    ),
+                    (
+                        "Proceed (unsafe)",
+                        Self::callback(&view, move |this, window, cx| {
+                            this.proceed_refused(id, window, cx)
+                        }),
+                    ),
+                ],
+            )
         } else if crashed {
             // The page is hidden while it is crashed, so GPUI may draw here too.
             message_page(
                 &p,
                 "This page stopped working.",
                 "Something went wrong while showing it. Reloading usually fixes it.".into(),
-                Some((
+                vec![(
                     "Reload",
                     Self::callback(&view, |this, _, _| this.with_active_page(|p| p.reload())),
-                )),
+                )],
             )
         } else {
             // GPUI draws nothing here; the WebView2 child window covers this rectangle.
@@ -1145,7 +1184,7 @@ fn message_page(
     p: &inkr_ui::theme::Palette,
     title: &'static str,
     body: SharedString,
-    button: Option<(&'static str, Callback)>,
+    buttons: Vec<(&'static str, Callback)>,
 ) -> gpui::AnyElement {
     let mut page = div()
         .flex_1()
@@ -1171,23 +1210,29 @@ fn message_page(
                 .text_color(p.text_2)
                 .child(body),
         );
-    if let Some((label, on_click)) = button {
-        let (bg, fg) = (p.accent, p.on_accent);
-        page = page.child(
-            div()
-                .id("message-page-button")
-                .mt(px(12.))
-                .h(px(38.))
-                .px(px(18.))
-                .rounded(px(19.))
-                .bg(bg)
-                .text_color(fg)
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .on_click(move |_, window, cx| on_click(window, cx))
-                .child(label),
-        );
+    if !buttons.is_empty() {
+        let mut row = div().mt(px(12.)).flex().gap(px(12.));
+        for (index, (label, on_click)) in buttons.into_iter().enumerate() {
+            // The first is what to do; the others are there if the user insists.
+            let primary = index == 0;
+            row = row.child(
+                div()
+                    .id(("message-page-button", index))
+                    .h(px(38.))
+                    .px(px(18.))
+                    .rounded(px(19.))
+                    .border_1()
+                    .border_color(if primary { p.accent } else { p.border_strong })
+                    .when(primary, |d| d.bg(p.accent).text_color(p.on_accent))
+                    .when(!primary, |d| d.text_color(p.text_2))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| on_click(window, cx))
+                    .child(label),
+            );
+        }
+        page = page.child(row);
     }
     page.into_any_element()
 }

@@ -23,7 +23,7 @@ use windows::{
 };
 
 use super::{
-    context_menu, downloads, permissions,
+    certificates, context_menu, downloads, permissions,
     util::{read_bool, read_stream, read_string},
 };
 
@@ -61,6 +61,7 @@ pub(super) struct Tokens {
     context_menu: Option<i64>,
     downloads: Option<i64>,
     permissions: Option<i64>,
+    certificates: Option<certificates::Tokens>,
 }
 
 /// Whether `key` is held down, as of the keyboard message being handled.
@@ -108,6 +109,9 @@ impl Tokens {
             }
             if let Some(token) = self.permissions {
                 let _ = webview.remove_PermissionRequested(token);
+            }
+            if let Some(tokens) = &self.certificates {
+                certificates::unregister(webview, tokens);
             }
             if let Some(token) = self.got_focus {
                 let _ = controller.remove_GotFocus(token);
@@ -369,6 +373,11 @@ pub(super) fn register(
     match permissions::register(webview, tab, tx) {
         Ok(token) => tokens.permissions = Some(token),
         Err(e) => tracing::info!(error = %e, "permission prompts stay WebView2's own"),
+    }
+
+    match certificates::register(webview, tab, tx) {
+        Ok(registered) => tokens.certificates = Some(registered),
+        Err(e) => tracing::info!(error = %e, "certificate warnings stay WebView2's own"),
     }
 
     // Keys pressed while the page has focus never reach GPUI, so the app's shortcuts are caught

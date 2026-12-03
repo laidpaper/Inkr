@@ -27,7 +27,7 @@ consistent GPUI UI.
       clear site data.
 
 ### 7.3 Security indicators
-- [ ] Lock icon from scheme + `ServerCertificateErrorDetected` (ICoreWebView2_14). On cert error,
+- [x] Lock icon from scheme + `ServerCertificateErrorDetected` (ICoreWebView2_14). On cert error,
       show our interstitial-like GPUI page with "Go back" (default) and "Proceed (unsafe)".
 
 ### 7.4 Auth & dialogs

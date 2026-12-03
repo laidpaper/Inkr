@@ -130,11 +130,6 @@ impl BrowserWindow {
         )
     }
 
-    /// Whether the user went on past a certificate error to this address.
-    fn is_excepted(&self, _url: &str) -> bool {
-        false
-    }
-
     pub(super) fn open_site_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(url) = self.state.active_tab().map(|t| t.url.clone()) else {
             return;
@@ -142,7 +137,11 @@ impl BrowserWindow {
         let Some(origin) = origin_of(&url) else {
             return;
         };
-        let secure = origin.starts_with("https://") && !self.is_excepted(&url);
+        let secure = origin.starts_with("https://")
+            && !self
+                .state
+                .active
+                .is_some_and(|tab| self.is_unsafe(tab, &url));
         let summary = if secure {
             "Connection is secure"
         } else {

@@ -21,6 +21,24 @@ $env:INKR_DOWNLOAD_DIR = $dl
 # A made-up camera (never a real one): the engine asks for permission all the same.
 $env:INKR_BROWSER_ARGS = "--use-fake-device-for-media-stream"
 
+# A server with a certificate nobody trusts, made for this run with Git's openssl.
+$tlsPort = 8942
+$tls = "https://localhost:$tlsPort"
+# <git>\mingw64\libexec\git-core -> <git>\mingw64\bin\openssl.exe
+$openssl = Join-Path (Split-Path (Split-Path (& git --exec-path))) "bin\openssl.exe"
+$certs = Join-Path $OutDir "p7-cert-$PID"
+New-Item -ItemType Directory -Force $certs | Out-Null
+$ErrorActionPreference = "SilentlyContinue"
+& $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$certs\key.pem" -out "$certs\cert.pem" -days 1 -subj "/CN=localhost" 2>&1 | Out-Null
+$ErrorActionPreference = "Continue"
+$tlsServer = Start-Process $openssl -PassThru -WindowStyle Hidden -RedirectStandardOutput "$certs\server.log" -ArgumentList @(
+  "s_server", "-quiet", "-accept", $tlsPort, "-cert", "`"$certs\cert.pem`"", "-key", "`"$certs\key.pem`"", "-www")
+
+# The buttons of the certificate warning.
+$CertBack = 550
+$CertProceed = 685
+$CertY = 532
+
 function Size($name) { $f = Join-Path $dl $name; if (Test-Path $f) { return (Get-Item $f).Length } else { return -1 } }
 # Bytes on disk in the download folder, finished or not.
 function Bytes() { return [long](Get-ChildItem $dl -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
@@ -191,7 +209,44 @@ try {
   Check "Clear site data deletes it and reloads" ((WaitLog "site data cleared" 10) -and (WaitTitle "^store cookie=0 local=0" 15))
 
   Stop-App
+
+  "--- 7.3 certificate errors"
+  Start-App "p7"
+  Send-Key "go $base/page"
+  WaitTitle "^dl page" 20 | Out-Null
+  Send-Key "go $tls/"
+  Check "a certificate nobody trusts is reported" (WaitLog "certificate error .*url=$tls" 20)
+  Start-Sleep -Seconds 2
+  Check "the page is not shown: our warning is" ($null -eq (Find-PageWindow))
+  Capture "p7-certificate"
+  Click $CertBack $CertY
+  Check "Go back returns to where the tab was" ((WaitLog "left a page with a certificate error" 5) -and (WaitTitle "^dl page" 10))
+  Start-Sleep -Seconds 1
+  Check "the tab has its address again" ((Dump) -match "tabs=\[`"$base/page`"\]")
+  Capture "p7-certificate-back"
+  Send-Key "go $tls/?again"
+  Check "going there again warns again" (WaitLog "certificate error .*again" 20)
+  Start-Sleep -Seconds 2
+  Click $CertProceed $CertY
+  Check "Proceed loads the page" ((WaitLog "going on despite" 5) -and (WaitTitle "localhost:$tlsPort" 20))
+  Start-Sleep -Seconds 2
+  Check "the page is shown" ($null -ne (Find-PageWindow))
+  Capture "p7-certificate-proceeded"
+  Stop-App
+
+  "--- 7.3 an expired certificate on the real web (badssl.com)"
+  $reachable = try { (New-Object Net.Sockets.TcpClient).ConnectAsync("expired.badssl.com", 443).Wait(8000) } catch { $false }
+  if ($reachable) {
+    Start-App "p7"
+    Send-Key "go https://expired.badssl.com/"
+    Check "badssl's expired certificate shows our warning" (WaitLog "certificate error .*expired.badssl.com" 30)
+    Start-Sleep -Seconds 2
+    Capture "p7-badssl"
+    Stop-App
+  } else { "        (skipped: expired.badssl.com does not answer)" }
 } finally {
+  if ($tlsServer -and -not $tlsServer.HasExited) { Stop-Process -Id $tlsServer.Id -Force }
+  Remove-Item $certs -Recurse -Force -ErrorAction SilentlyContinue
   try { Invoke-WebRequest "$base/quit" -UseBasicParsing | Out-Null } catch {}
   Start-Sleep -Milliseconds 500
   if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }

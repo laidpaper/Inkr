@@ -119,9 +119,13 @@ pub(super) fn unregister(webview: &ICoreWebView2, token: i64) {
     }
 }
 
-/// A navigation that turns into a download leaves the page where it was, but the app already shows
-/// the new address: say again what the page is.
-fn stay_on_page(webview: &ICoreWebView2, tab: TabId, sender: &UnboundedSender<TabEvent>) {
+/// Says again what the page is. Used when the app shows the address of a navigation that left the
+/// page where it was (it turned into a download, or was refused).
+pub(super) fn stay_on_page(
+    webview: &ICoreWebView2,
+    tab: TabId,
+    sender: &UnboundedSender<TabEvent>,
+) {
     let send = |event| {
         let _ = sender.unbounded_send(TabEvent { tab, event });
     };

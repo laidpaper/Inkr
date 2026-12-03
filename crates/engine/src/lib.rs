@@ -6,7 +6,7 @@ pub mod webview2;
 pub use error::EngineError;
 pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{
-    downloads,
+    certificates, downloads,
     host::{EngineHost, EngineOptions},
     page::PageHandle,
     permissions,
@@ -53,6 +53,8 @@ pub trait PageView {
     fn print(&self);
     /// Ends a page element's fullscreen, if there is one.
     fn exit_fullscreen(&self);
+    /// Says again what address, title and history the page has, after the app showed another.
+    fn report_page(&self);
     /// Whether Escape in the page is reported as [`EngineEvent::EscapePressed`] and kept from it.
     fn set_capture_escape(&self, capture: bool);
     fn set_muted(&self, muted: bool);

@@ -26,3 +26,13 @@
   `Storage.clearDataForOrigin`; saved permissions are kept.
 - This machine reports no camera (`NotFoundError`, no request raised). The scripted run adds
   `--use-fake-device-for-media-stream`; a real camera or microphone was not tried.
+
+## 7.3 Certificate errors
+- `ServerCertificateErrorDetected` is answered at once (`CANCEL`, or `ALWAYS_ALLOW` for an origin
+  the user went on to). Only an error for the address of the running navigation is reported; one of
+  a subresource just fails.
+- A cancelled navigation does not replace the page in the engine, so "Go back" only drops the
+  warning and asks the engine to say again what the page is (`PageView::report_page`).
+- The allowed origins live in the process; a restart forgets them.
+- `scripts/p7-smoke.ps1` serves an untrusted certificate with Git's `openssl s_server` and, when it
+  answers, also visits `https://expired.badssl.com/` (checked 2026-12-03: our warning shows).
