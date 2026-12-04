@@ -12,3 +12,5 @@
 | 10 tabs, lifecycle off, --renderer-process-limit=4 | 10 | 67 | 89 | 856 | 450 | 15 | 435.5 | 12 |
 | 10 tabs, lifecycle off, no flags (repeat) | 10 | 68 | 89 | 866 | 457 | 15 | 436.9 | 14.4 |
 | 20 tabs, 20 min idle | 20 | 67 | 91 | 341 | 174 | 6 | 439.8 | 23.6 |
+| P8 1 tab(s), hidden desktop | 1 | 73 | 88 | 321 | 174 | 6 | 485.4 |  |
+| P8 10 tab(s), hidden desktop | 10 | 74 | 88 | 905 | 487 | 15 | 439 | 6.9 |

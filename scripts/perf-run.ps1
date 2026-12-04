@@ -16,6 +16,8 @@ param(
   [int]$IdleMinutes = 0,
   [switch]$NoRecord
 )
+# run-hidden.ps1 passes no arguments: the tab count may come from the environment.
+if ($env:INKR_PERF_TABS) { $Tabs = [int]$env:INKR_PERF_TABS; $Label = $env:INKR_PERF_LABEL }
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "smoke-lib.ps1")
 . (Join-Path $PSScriptRoot "measure-mem.ps1")

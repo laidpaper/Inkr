@@ -197,3 +197,18 @@ is within it. This page (300 tiny scripts from the same machine) is close to the
 A real site (`scripts/filters-real.ps1`, dailymail.co.uk home page, median of 5 loads after one
 warm-up): 3,795 ms without filtering, 3,208 ms with, 3,990 ms without again (**17.6 % faster** with
 blocking; single loads vary from 1.7 to 6.4 s).
+
+## P8 final pass (2026-12-04)
+Release build with `test-hook`, `perf-run.ps1` on the **hidden desktop**, 20 s settle (shorter than
+the 30 s before tabs are suspended, so compare with the baseline above, not the lifecycle table).
+
+| Metric (budget) | 1 tab | 10 tabs | Against P4 |
+|---|---|---|---|
+| Start → first frame (< 300 ms) | 485 ms | 439 ms | 437 / 420 ms: still over |
+| First page load, local | 152 ms | 134 ms | 128 / 133 ms |
+| Our process working set (< 80 / < 150 MB) | 74 MB | 74 MB | 66 / 67 MB |
+| Engine working set | 321 MB | 905 MB | 331 / 900 MB |
+| Tab switch, UI work (< 16 ms) | – | 4.2–6.9 ms | 6–8 ms |
+| Release binary (< 20 MB) | 17.5 MB | | 12.3 MB: P5–P8 features and the static C runtime |
+
+One run each. 50 tabs, idle memory and an audio tab were not repeated.

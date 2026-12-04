@@ -53,9 +53,10 @@ browser registration, crash/log handling.
 - [x] Auto-update: backlog (e.g. check GitHub releases JSON, download installer) — not in M4.
 
 ### 8.7 Final pass
-- [ ] Re-run P4 measurements on release build; update `perf.md`.
+- [x] Re-run P4 measurements on release build; update `perf.md`. _(1 and 10 tabs; not 50.)_
 - [ ] Full manual regression: every phase's acceptance list.
-- [ ] README.md at repo root: features, build instructions, screenshots.
+      _All smoke scripts pass (`notes/P8-findings.md`); the hand checks are the user's._
+- [x] README.md at repo root: features, build instructions, screenshots.
 
 ## Acceptance
 - [ ] Fresh Windows user account: run installer → browser launches, can be set as default via

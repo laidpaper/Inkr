@@ -157,10 +157,10 @@ try {
   Click 1245 71
   $menu = (Find-Popups)[0]
   Capture "p7-menu" $menu
-  # The last row of the menu.
+  # "Ask where to save downloads": above the last row (Settings) and its separator.
   $r = New-Object W+Rect
   [W]::GetWindowRect($menu, [ref]$r) | Out-Null
-  Click 100 ($r.Bottom - $r.Top - 1 - 6 - 18) $menu
+  Click 100 ($r.Bottom - $r.Top - 1 - 6 - 18 - 36 - 13) $menu
   Start-Sleep -Milliseconds 500
   Send-Key "go $base/file/asked.bin?mb=1&ms=0"
   $dialog = $null
