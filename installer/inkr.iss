@@ -7,7 +7,10 @@
 ; warns about it.
 
 #define AppName "Inkr"
-#define AppVersion "0.1.0"
+; The build pipeline passes the version in.
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #define AppExe "inkr.exe"
 #define ProgId "InkrHTML"
 #define Client "Software\Clients\StartMenuInternet\Inkr"

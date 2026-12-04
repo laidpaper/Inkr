@@ -1,0 +1,76 @@
+# Builds Inkr for Windows when you ask for it (Actions tab, "Build", "Run workflow", or
+# `gh workflow run build.yml`). The program and installer are kept with the run, and the release
+# tagged `latest-build` is replaced, so its download links always give the newest build.
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Replace the "latest-build" release with this build
+        type: boolean
+        default: true
+
+# One build at a time: two must not replace the release at once.
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+        shell: bash
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Release build
+        run: cargo build --release --locked -p app
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq "app" | Select-Object -ExpandProperty version
+          & $iscc "/DAppVersion=$version" installer\inkr.iss
+          if ($LASTEXITCODE -ne 0) { throw "the installer did not compile" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item "target\installer\InkrSetup-$version.exe" dist\InkrSetup.exe
+          Copy-Item target\release\inkr.exe dist\inkr.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkr-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Replace the latest-build release
+        if: inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Built from $env:GITHUB_REF_NAME at $env:GITHUB_SHA. Not code-signed: Windows will warn."
+          # Delete and recreate, so that the tag points at what was built.
+          gh release view latest-build *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release delete latest-build --yes --cleanup-tag
+            if ($LASTEXITCODE -ne 0) { throw "could not remove the old release" }
+          }
+          gh release create latest-build dist\InkrSetup.exe dist\inkr.exe `
+            --target $env:GITHUB_SHA --title "Latest build" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "could not publish the release" }

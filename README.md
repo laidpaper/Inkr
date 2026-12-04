@@ -43,6 +43,17 @@ iscc installer\inkr.iss
 The installer (`target\installer\`) installs for the current user, registers Inkr as a browser
 that Windows' *Default apps* page can offer, and is not code-signed.
 
+### Builds on GitHub
+The *Build* workflow runs when started: on the repository's **Actions** tab, or
+
+```powershell
+gh workflow run build.yml
+```
+
+It tests, builds the program and the installer, and replaces the `latest-build` release, whose
+links (`releases/download/latest-build/InkrSetup.exe` and `.../inkr.exe`) always give the newest
+build to people who can see the repository.
+
 ### Command line
 `inkr.exe [--profile <id>] [--private] [address or file ...]`. A start of a profile that is
 already running hands its addresses to it.
