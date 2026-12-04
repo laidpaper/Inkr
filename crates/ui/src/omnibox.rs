@@ -240,9 +240,13 @@ impl Omnibox {
         cx.emit(OmniboxEvent::TextMenu(event.position));
     }
 
-    /// Tells the omnibox whether suggestions are shown.
-    pub fn set_suggestions_open(&mut self, open: bool) {
-        self.suggestions_open = open;
+    /// Tells the omnibox whether suggestions are shown. While they are, the pill becomes the top
+    /// of one panel with the list (see `suggestion_list`).
+    pub fn set_suggestions_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.suggestions_open != open {
+            self.suggestions_open = open;
+            cx.notify();
+        }
     }
 
     /// The text field's current text.
@@ -297,6 +301,7 @@ impl Render for Omnibox {
         };
         let site_color = if self.unsafe_page { p.danger } else { p.text_3 };
         let pill_bg = if focused { p.field_focus } else { p.field };
+        let joined = focused && self.suggestions_open;
         let web = inkr_core::origin_of(&self.url).is_some();
 
         // Idle text: host at full strength, path/query dimmed; or the placeholder.
@@ -345,11 +350,20 @@ impl Render for Omnibox {
             .flex_1()
             .min_w_0()
             .h(px(metrics::OMNIBOX_HEIGHT))
-            .rounded(px(metrics::OMNIBOX_HEIGHT / 2.))
             .bg(pill_bg)
             .border_1()
-            .border_color(if focused { p.accent } else { p.border })
-            .when(focused, |d| {
+            .when(!joined, |d| {
+                d.rounded(px(metrics::OMNIBOX_HEIGHT / 2.))
+                    .border_color(if focused { p.accent } else { p.border })
+            })
+            // The top of one panel with the suggestion list, which continues it downwards: square
+            // bottom corners, the list's border colour and no halo to break the join.
+            .when(joined, |d| {
+                d.rounded_t(px(metrics::RADIUS_LG))
+                    .rounded_b(px(0.))
+                    .border_color(p.border)
+            })
+            .when(focused && !joined, |d| {
                 // 3px soft halo outside the border.
                 d.shadow(vec![BoxShadow {
                     color: p.accent_soft,

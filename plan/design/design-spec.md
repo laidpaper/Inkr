@@ -137,6 +137,22 @@ controls are **colored circles** (macOS/Linux style, not the Windows caption but
 - Row: height 36, radius 8, padding 0 10, `ui_m`; icon 16 `text_2` + gap 10. Hover: `hover`.
   Keyboard-selected: `accent_soft` background. Shortcut hint right-aligned `ui_s` `text_3`.
 - Suggestion row: icon · title (`text`) · " — " · URL (`text_3`), single line.
+
+### Omnibox suggestions (issue #1, 2026-12-04)
+- **One panel with the omnibox.** While the list is open the pill becomes its top: radius 12 at
+  the top, square bottom corners, 1px `border` (no `accent` border, no halo). The list continues
+  straight down at the pill's exact width: bg `field_focus`, 1px `border` on the sides and bottom,
+  bottom corners 8 (Windows 11 rounds the window; square on Windows 10). Its window starts 8px up
+  inside the pill's bottom padding and paints the pill there, so the join has no seam; a 1px
+  `border` line inset 12 separates the pill from the rows. No shadow (the popup window is opaque).
+- **First row = what Enter does with the text as typed:** `search` icon · text (`text`) · " — Search
+  with <engine>" (`ui_s`, `text_3`), or `globe` icon · " — Open address" when the text is an
+  address. It is shown selected (`accent_soft`) until the arrow keys pick a match, and stays even
+  when nothing matches.
+- **Matches** follow (8 at most): the typed words are semibold in the title, and semibold in
+  `text_2` in the URL.
+- Rows are 36 tall with a 4px gap between them and the panel's 6px padding around them, so the
+  highlight (radius 8) has even room on every side and never touches the next row.
 - Separators: 1px `border`, margin 6 0.
 
 ### Bars below the toolbar (find, permission, download — P3/P6/P7)
