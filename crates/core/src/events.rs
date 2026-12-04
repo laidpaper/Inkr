@@ -103,6 +103,9 @@ pub enum EngineEvent {
     ProcessFailed {
         kind: String,
     },
+    /// The engine's GPU process exited. The engine starts a new one by itself; repeated exits
+    /// turn graphics acceleration off (ADR-013). Every page of the window reports the same exit.
+    GpuProcessExited,
     /// A browser shortcut was pressed while the page had keyboard focus. The engine kept it from
     /// the page; the app carries it out.
     Shortcut(ShortcutKey),

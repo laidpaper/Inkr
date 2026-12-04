@@ -372,7 +372,8 @@ impl BrowserState {
             EngineEvent::ZoomChanged(factor) => tab.zoom = *factor,
             EngineEvent::BlockedCountChanged(count) => tab.blocked = *count,
             // Handled by the app, which owns the pages and windows.
-            EngineEvent::NewWindowRequested { .. }
+            EngineEvent::GpuProcessExited
+            | EngineEvent::NewWindowRequested { .. }
             | EngineEvent::Download { .. }
             | EngineEvent::PermissionRequested { .. }
             | EngineEvent::CertificateError { .. }

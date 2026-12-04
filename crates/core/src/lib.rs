@@ -9,6 +9,7 @@ mod extension;
 mod filtering;
 mod fullscreen;
 mod geometry;
+mod graphics;
 mod instance;
 mod internal;
 mod lifecycle;
@@ -41,6 +42,9 @@ pub use extension::{
 pub use filtering::{PageFilter, ResourceKind};
 pub use fullscreen::Fullscreen;
 pub use geometry::RectI32;
+pub use graphics::{
+    acceleration_by_default, GpuCrashWatch, CRASHES_TO_TURN_OFF, NO_ACCELERATION_ARGUMENTS,
+};
 pub use instance::{
     decode as decode_open, encode as encode_open, file_address, is_external_address, pipe_name,
 };

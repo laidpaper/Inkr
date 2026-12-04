@@ -34,6 +34,8 @@ function Saved($pattern) { return (WaitLog "settings changed settings=\{.*$patte
 try {
   Start-App "p8"
   "--- 8.1 settings"
+  # Issue #4: a profile without the setting decides it from the graphics card and keeps it.
+  Check "the first start decides graphics acceleration and saves it" (Saved '"graphics_acceleration":(true|false)')
   Send-Key "ctrl-,"
   Check "Ctrl+, opens the settings" (WaitTitle "^Settings" 5)
   Start-Sleep -Seconds 1

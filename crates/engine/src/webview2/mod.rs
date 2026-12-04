@@ -8,6 +8,7 @@ mod context_menu;
 pub mod downloads;
 mod extensions;
 mod find;
+pub mod graphics;
 mod handlers;
 pub mod host;
 pub mod instance;

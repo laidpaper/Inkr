@@ -46,6 +46,7 @@ mod downloads;
 mod extensions;
 mod find;
 mod fullscreen;
+mod graphics;
 mod history;
 mod lifecycle;
 mod permissions;
@@ -212,6 +213,8 @@ impl BrowserWindow {
                 this.bookmarks_changed(window, cx)
             }),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
+            // The notice that repeated GPU crashes turned graphics acceleration off.
+            cx.observe(&crate::graphics::model(cx), |_, _, cx| cx.notify()),
             // The window-control circles turn grey while the window is in the background, and the
             // address bar suggestions close.
             cx.observe_window_activation(window, |this, window, cx| {
@@ -423,6 +426,11 @@ impl BrowserWindow {
         }
         if tab == clear_data::CLEARING_PAGE {
             self.on_clearing_event(event, cx);
+            return;
+        }
+        // About the engine as a whole, whichever page heard it.
+        if matches!(event, EngineEvent::GpuProcessExited) {
+            crate::graphics::gpu_process_exited(cx);
             return;
         }
         // A download goes on, and is reported, also when its tab is gone.
@@ -1000,8 +1008,10 @@ fn create_engine(
         .join("WebView2");
 
     let (tx, rx) = mpsc::unbounded();
+    let (arguments, if_busy) = crate::graphics::browser_arguments(cx, &extra_browser_arguments());
     let options = EngineOptions {
-        browser_arguments: browser_arguments(),
+        browser_arguments: arguments,
+        browser_arguments_if_busy: Some(if_busy),
         filter: filtering().then(|| shields::filter(cx)),
         private: profile::is_private(),
     };
@@ -1051,6 +1061,7 @@ impl Render for BrowserWindow {
         let download_bar = self.download_bar(cx);
         let permission_bar = self.permission_bar(cx);
         let popup_bar = self.popup_bar(cx);
+        let graphics_bar = self.graphics_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -1270,6 +1281,7 @@ impl Render for BrowserWindow {
             // Above the page, never over it: the content area shrinks (ADR-004).
             .children(permission_bar)
             .children(popup_bar)
+            .children(graphics_bar)
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
             .children(download_bar)
@@ -1344,9 +1356,9 @@ fn filtering() -> bool {
     true
 }
 
-/// Extra Chromium command-line switches for the engine. None are shipped (plan/notes/perf.md); a
-/// scripted run can try some with `INKR_BROWSER_ARGS`.
-fn browser_arguments() -> String {
+/// Chromium switches a scripted run tries with `INKR_BROWSER_ARGS` (plan/notes/perf.md), besides
+/// the one graphics acceleration may add (`crate::graphics`).
+fn extra_browser_arguments() -> String {
     #[cfg(any(debug_assertions, feature = "test-hook"))]
     if let Some(args) = crate::test_hook::browser_arguments() {
         return args;

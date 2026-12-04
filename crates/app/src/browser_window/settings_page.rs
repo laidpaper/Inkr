@@ -28,6 +28,7 @@ impl BrowserWindow {
             download_folder: folder.into(),
             lists,
             private: profile::is_private(),
+            graphics_at_start: crate::graphics::at_start(cx),
             settings: current,
         }
     }
@@ -85,6 +86,9 @@ impl BrowserWindow {
                 }
             }),
             SettingsEvent::ClearData => self.open_internal(InternalPage::ClearData, window, cx),
+            SettingsEvent::GraphicsAcceleration(on) => {
+                settings::update(cx, |s| s.graphics_acceleration = Some(on))
+            }
             SettingsEvent::MakeDefault => {
                 if let Err(e) = inkr_engine::open_default_apps_settings() {
                     tracing::warn!(error = %e, "could not open the Windows settings");
