@@ -11,7 +11,7 @@ pub use webview2::{
     instance::{listen as listen_for_starts, send_to_running},
     page::PageHandle,
     permissions,
-    popup::{place_without_activating, show_without_activating},
+    popup::{place_without_activating, round_popup_corners, show_without_activating},
     runtime::runtime_version,
     shell::{open_default_apps_settings, open_runtime_download},
 };

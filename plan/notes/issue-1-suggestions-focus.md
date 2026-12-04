@@ -31,6 +31,22 @@ GitHub issue laidpaper/Inkr#1, branch `fix/1-search-engine-content-lost-control`
 - `p5-smoke.ps1` checks that the browser window is still the active one after the list narrows
   (via `GetGUIThreadInfo`), and that the list follows the window when it is moved.
 
+## The new look (asked for in the same issue)
+The user chose an attached dropdown at the address bar's width, a first row for the text as
+typed, and bold matches (design-spec "Omnibox suggestions"). How it is built, since the popup
+window is opaque (no transparency with DirectComposition off, see P3 findings):
+- `Omnibox::set_suggestions_open` re-renders the pill with square bottom corners and the plain
+  border while the list is open.
+- The list's window starts `suggestion_list::OVERLAP` (8) px up inside the pill and paints the
+  pill's background and side borders there. `engine::round_popup_corners` asks Windows 11 for
+  rounded corners (`DWMWCP_ROUND`, 8 px, no DWM border): the top rounding falls over the pill and
+  does not show; the bottom corners match the list's own `rounded_b(8)`.
+- The list now opens for any text (the first row is always there), so `p5-smoke` clicks the first
+  match 48 px lower and expects the list to stay open with no matches. The address bar's
+  right-click menu closes the list first.
+- Not done: a shadow under the panel (needs a transparent window or a DWM frame), and the other
+  popups (menus) still have square corners; `round_popup_corners` could give them rounded ones.
+
 ## Checking Windows code from Linux
 `cargo check`/`clippy --target x86_64-pc-windows-msvc` works in a Linux container (for example,
 a cloud session) with `rustup target add x86_64-pc-windows-msvc`. Nothing is linked, so the C

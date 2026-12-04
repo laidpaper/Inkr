@@ -28,6 +28,39 @@ pub fn resolve(text: &str, search_template: &str) -> String {
     search_url(text, search_template)
 }
 
+/// Whether [`resolve`] opens `text` as an address rather than searching for it.
+pub fn is_address(text: &str) -> bool {
+    let text = text.trim();
+    !text.is_empty()
+        && (has_known_scheme(text)
+            || (!text.contains(char::is_whitespace) && scheme_for_host_like(text).is_some()))
+}
+
+/// The byte ranges of `text` where a word of `query` appears, ignoring ASCII case: what the
+/// suggestion list shows in bold. Sorted, and ranges that touch or overlap are merged.
+pub fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize>> {
+    let haystack = text.to_ascii_lowercase();
+    let mut found: Vec<std::ops::Range<usize>> = Vec::new();
+    for word in query.split_whitespace() {
+        let needle = word.to_ascii_lowercase();
+        let mut from = 0;
+        while let Some(at) = haystack[from..].find(&needle) {
+            let start = from + at;
+            found.push(start..start + needle.len());
+            from = start + needle.len();
+        }
+    }
+    found.sort_by_key(|r| r.start);
+    let mut merged: Vec<std::ops::Range<usize>> = Vec::with_capacity(found.len());
+    for range in found {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
 /// Splits a URL for the unfocused omnibox into `(host, rest)`: `https://` and a lone trailing `/`
 /// are dropped, the host is shown in full-strength text and `rest` (path, query) dimmed.
 /// Other schemes keep their text and are all "host". `None` for an empty or blank page, where the
@@ -400,6 +433,50 @@ mod tests {
             let got = display_parts(input);
             let expected = expected.map(|(h, r)| (h.to_owned(), r.to_owned()));
             assert_eq!(got, expected, "input: {input:?}");
+        }
+    }
+
+    #[test]
+    fn addresses_and_searches_are_told_apart_like_resolve_does() {
+        for text in [
+            "example.com",
+            "localhost:3000",
+            "https://a.b",
+            "about:blank",
+            "10.0.0.1",
+        ] {
+            assert!(is_address(text), "{text}");
+            assert!(!resolve(text, DEFAULT_SEARCH_TEMPLATE).starts_with("https://duckduckgo"));
+        }
+        for text in ["ab", "rust gpui", "", "   ", "example.com is down"] {
+            assert!(!is_address(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn matches_ignore_case_and_cover_every_word() {
+        assert_eq!(match_ranges("ABC News", "ab"), vec![0..2]);
+        assert_eq!(match_ranges("abc.com/abc", "ABC"), vec![0..3, 8..11]);
+        assert_eq!(
+            match_ranges("Rust GPUI guide", "gpui rust"),
+            vec![0..4, 5..9]
+        );
+    }
+
+    #[test]
+    fn touching_or_overlapping_matches_are_merged() {
+        assert_eq!(match_ranges("abcd", "ab bc cd"), vec![0..4]);
+        assert_eq!(match_ranges("aaaa", "aa"), vec![0..4]);
+    }
+
+    #[test]
+    fn no_match_and_blank_queries_give_nothing() {
+        assert!(match_ranges("Example", "zzz").is_empty());
+        assert!(match_ranges("Example", "  ").is_empty());
+        // Non-ASCII text keeps its byte offsets on character boundaries.
+        let text = "Café Ünïcode";
+        for r in match_ranges(text, "caf code") {
+            assert!(text.is_char_boundary(r.start) && text.is_char_boundary(r.end));
         }
     }
 }

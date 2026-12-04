@@ -591,6 +591,8 @@ impl BrowserWindow {
             OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(window, cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
             OmniboxEvent::TextMenu(at) => {
+                // The menu takes the keyboard; the list would be left over the page under it.
+                self.close_suggestions(cx);
                 let omnibox = self.omnibox.clone();
                 let items = omnibox.update(cx, |omnibox, cx| omnibox.text_menu_items(window, cx));
                 self.open_popup_menu(*at, items, window, cx, move |_, index, window, cx| {
