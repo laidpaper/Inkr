@@ -50,9 +50,14 @@ The *Build* workflow runs when started: on the repository's **Actions** tab, or
 gh workflow run build.yml
 ```
 
-It tests, builds the program and the installer, and replaces the `latest-build` release, whose
-links (`releases/download/latest-build/InkrSetup.exe` and `.../inkr.exe`) always give the newest
-build to people who can see the repository.
+It tests and builds the program and the installer, and keeps both with the run. A build of
+`master` also replaces the `latest-build` release, whose links
+(`releases/download/latest-build/InkrSetup.exe` and `.../inkr.exe`) always give the newest `master`
+build to people who can see the repository. A build of another branch never replaces it:
+
+```powershell
+gh workflow run build.yml --ref fix/some-branch
+```
 
 ### Command line
 `inkr.exe [--profile <id>] [--private] [address or file ...]`. A start of a profile that is
