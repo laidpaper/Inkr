@@ -3,7 +3,7 @@
 use raw_window_handle::RawWindowHandle;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE,
-    SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, WS_EX_NOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SWP_SHOWWINDOW, WS_EX_NOACTIVATE,
 };
 
 use super::util::hwnd_from_raw;
@@ -41,5 +41,31 @@ pub fn show_without_activating(
         ) {
             tracing::warn!(error = %e, "could not show the popup window");
         }
+    }
+}
+
+/// Moves and resizes a popup shown by [`show_without_activating`], again without activating it.
+/// GPUI's own `Window::resize` cannot be used for such a popup: on Windows it calls `SetWindowPos`
+/// without `SWP_NOACTIVATE`, which makes the popup the active window, so the browser window loses
+/// the keyboard (its title bar turns grey and typing goes nowhere, issue #1). `x`, `y`, `width`
+/// and `height` are physical pixels on the screen.
+pub fn place_without_activating(popup: RawWindowHandle, x: i32, y: i32, width: i32, height: i32) {
+    let Ok(popup) = hwnd_from_raw(popup) else {
+        return;
+    };
+    // SAFETY: `popup` is a window of this process on this thread; it is only moved and sized,
+    // never activated or reordered.
+    if let Err(e) = unsafe {
+        SetWindowPos(
+            popup,
+            None,
+            x,
+            y,
+            width,
+            height,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
+        )
+    } {
+        tracing::warn!(error = %e, "could not move the popup window");
     }
 }

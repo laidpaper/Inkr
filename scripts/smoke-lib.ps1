@@ -19,6 +19,14 @@ public class W {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [StructLayout(LayoutKind.Sequential)] public struct GuiInfo { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public Rect rcCaret; }
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint tid, ref GuiInfo g);
+  // The active window of the thread that owns h (zero when it has none).
+  public static IntPtr ActiveOf(IntPtr h) {
+    uint pid; uint tid = GetWindowThreadProcessId(h, out pid);
+    var g = new GuiInfo(); g.cbSize = Marshal.SizeOf(g);
+    return GetGUIThreadInfo(tid, ref g) ? g.hwndActive : IntPtr.Zero;
+  }
   public static List<IntPtr> Children(IntPtr root) {
     var all = new List<IntPtr>();
     EnumChildWindows(root, (h, l) => { all.Add(h); return true; }, IntPtr.Zero);

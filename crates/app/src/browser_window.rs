@@ -212,8 +212,16 @@ impl BrowserWindow {
                 this.bookmarks_changed(window, cx)
             }),
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
-            // The window-control circles turn grey while the window is in the background.
-            cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            // The window-control circles turn grey while the window is in the background, and the
+            // address bar suggestions close.
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.suggestions_activation_changed(window, cx);
+                cx.notify();
+            }),
+            // The suggestions are a window of their own: they follow the address bar.
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.suggestions_window_moved(window, cx)
+            }),
             // Close every page cleanly before the window goes away.
             cx.on_release(|this, _| this.close_all_pages()),
         ];
@@ -578,9 +586,9 @@ impl BrowserWindow {
                 window.focus(&self.focus_handle);
             }
             OmniboxEvent::Edited(text) => self.suggestions_for(text.clone(), window, cx),
-            OmniboxEvent::Blurred => self.suggestions_blurred(cx),
+            OmniboxEvent::Blurred => self.suggestions_blurred(window, cx),
             OmniboxEvent::MoveSelection(step) => self.move_suggestion(*step, cx),
-            OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(cx),
+            OmniboxEvent::RemoveSelected => self.remove_selected_suggestion(window, cx),
             OmniboxEvent::ToggleBookmark => self.toggle_bookmark(window, cx),
             OmniboxEvent::TextMenu(at) => {
                 let omnibox = self.omnibox.clone();

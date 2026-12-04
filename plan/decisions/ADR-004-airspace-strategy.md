@@ -33,3 +33,7 @@ app sets `GPUI_DISABLE_DIRECT_COMPOSITION=1` at startup (see `plan/notes/P0-find
 - Popup windows need focus handling (closing on deactivate) and correct DPI positioning.
 - One helper, `ui::popup::open_popup(anchor_bounds, content)`, is used for all overlapping popups
   so the strategy can change in one place.
+- A popup that must not take the keyboard (the address bar suggestions) is shown, moved and sized
+  only with `engine::show_without_activating` / `engine::place_without_activating`: GPUI's
+  `Window::resize` activates the window on Windows (issue #1, `notes/issue-1-suggestions-focus.md`).
+  Such a popup does not move with its owner by itself; the owner places it again when it moves.

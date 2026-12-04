@@ -139,6 +139,22 @@ try {
   Start-Sleep -Milliseconds 1500
   $s = SuggestDump
   Check "typing goes on in the address bar while the list is open, and narrows the list" ($s -match 'suggestions=\["http://localhost:8936/two"')
+  # Issue #1: resizing the list for the narrower matches activated it, so the browser window
+  # lost the keyboard. The script types with posted messages, which arrive either way: ask Windows.
+  $pop = @(Find-Popups)
+  Check "narrowing the list leaves the browser window active" (($pop.Count -eq 1) -and ([W]::ActiveOf($script:h) -ne $pop[0]))
+  if ($pop.Count -eq 1) {
+    $p0 = New-Object W+Rect; $w0 = New-Object W+Rect
+    [W]::GetWindowRect($pop[0], [ref]$p0) | Out-Null; [W]::GetWindowRect($script:h, [ref]$w0) | Out-Null
+    # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+    [W]::SetWindowPos($script:h, [IntPtr]::Zero, $w0.Left + 40, $w0.Top + 30, 0, 0, 0x15) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $p1 = New-Object W+Rect
+    [W]::GetWindowRect($pop[0], [ref]$p1) | Out-Null
+    Check "the list follows the window when it moves" ((($p1.Left - $p0.Left) -eq 40) -and (($p1.Top - $p0.Top) -eq 30))
+    [W]::SetWindowPos($script:h, [IntPtr]::Zero, $w0.Left, $w0.Top, 0, 0, 0x15) | Out-Null
+    Start-Sleep -Milliseconds 800
+  }
   Press 0x28 0x50   # Down
   $s = SuggestDump
   Check "Down selects the first row" ($s -match "selected=Some\(0\)")
