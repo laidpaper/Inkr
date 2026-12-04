@@ -42,7 +42,7 @@ window is opaque (no transparency with DirectComposition off, see P3 findings):
   rounded corners (`DWMWCP_ROUND`, 8 px, no DWM border): the top rounding falls over the pill and
   does not show; the bottom corners match the list's own `rounded_b(8)`.
 - The list now opens for any text (the first row is always there), so `p5-smoke` clicks the first
-  match 48 px lower and expects the list to stay open with no matches. The address bar's
+  match lower down and expects the list to stay open with no matches. The address bar's
   right-click menu closes the list first.
 - Not done: a shadow under the panel (needs a transparent window or a DWM frame), and the other
   popups (menus) still have square corners; `round_popup_corners` could give them rounded ones.

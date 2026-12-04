@@ -32,7 +32,10 @@ pub const MAX_ROWS: usize = 8;
 pub const OVERLAP: f32 = 8.0;
 /// The radius of the list's bottom corners: Windows 11 rounds the window's corners by this much.
 pub const CORNER: f32 = 8.0;
-const ROW_HEIGHT: f32 = 40.0;
+const ROW_HEIGHT: f32 = 36.0;
+/// Space between rows, so that a highlighted row never touches its neighbours; with the panel's
+/// padding it gives the highlight even room on every side.
+const ROW_GAP: f32 = 4.0;
 const BORDER: f32 = 1.0;
 /// The line between the address bar and the rows, inset from the sides.
 const SEPARATOR_INSET: f32 = 12.0;
@@ -100,8 +103,12 @@ impl SuggestionList {
     /// address bar's.
     pub fn window_size(matches: usize, width: Pixels) -> Size<Pixels> {
         let rows = 1 + matches.min(MAX_ROWS);
-        let height =
-            OVERLAP + BORDER + rows as f32 * ROW_HEIGHT + 2. * metrics::MENU_PADDING + BORDER;
+        let height = OVERLAP
+            + BORDER
+            + rows as f32 * ROW_HEIGHT
+            + (rows - 1) as f32 * ROW_GAP
+            + 2. * metrics::MENU_PADDING
+            + BORDER;
         size(width, px(height))
     }
 
@@ -189,6 +196,7 @@ impl Render for SuggestionList {
         let mut rows = div()
             .flex()
             .flex_col()
+            .gap(px(ROW_GAP))
             .p(px(metrics::MENU_PADDING))
             .child(typed_row);
         for (index, suggestion) in self.rows.iter().enumerate() {
@@ -290,8 +298,8 @@ mod tests {
         let one = f32::from(SuggestionList::window_size(1, width).height);
         let eight = f32::from(SuggestionList::window_size(8, width).height);
         let nine = f32::from(SuggestionList::window_size(9, width).height);
-        assert_eq!(one - none, ROW_HEIGHT);
-        assert_eq!(eight - one, 7. * ROW_HEIGHT);
+        assert_eq!(one - none, ROW_HEIGHT + ROW_GAP);
+        assert_eq!(eight - one, 7. * (ROW_HEIGHT + ROW_GAP));
         assert_eq!(nine, eight);
         // The typed-text row is always there.
         assert!(none >= OVERLAP + ROW_HEIGHT);

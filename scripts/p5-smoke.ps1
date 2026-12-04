@@ -167,8 +167,8 @@ try {
   Start-Sleep -Milliseconds 1500
   Check "a list again for the next text" ((Find-Popups).Count -eq 1)
   # The first match, under the row for the text as typed: 8 px reach into the address bar, the
-  # 1 px line, 6 px padding, one 40 px row, half a row.
-  if ((Find-Popups).Count -ge 1) { Click 100 75 (Find-Popups)[0] }
+  # 1 px line, 6 px padding, one 36 px row and its 4 px gap, half a row.
+  if ((Find-Popups).Count -ge 1) { Click 100 73 (Find-Popups)[0] }
   Check "clicking a row opens it" (WaitTitle "^one " 15)
   Start-Sleep -Milliseconds 500
   Check "and the list is gone after the click" ((Find-Popups).Count -eq 0)

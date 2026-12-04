@@ -151,6 +151,8 @@ controls are **colored circles** (macOS/Linux style, not the Windows caption but
   when nothing matches.
 - **Matches** follow (8 at most): the typed words are semibold in the title, and semibold in
   `text_2` in the URL.
+- Rows are 36 tall with a 4px gap between them and the panel's 6px padding around them, so the
+  highlight (radius 8) has even room on every side and never touches the next row.
 - Separators: 1px `border`, margin 6 0.
 
 ### Bars below the toolbar (find, permission, download — P3/P6/P7)
