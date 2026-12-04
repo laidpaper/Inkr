@@ -7,6 +7,7 @@ pub use error::EngineError;
 pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{
     auth, certificates, downloads,
+    graphics::graphics_adapters,
     host::{EngineHost, EngineOptions},
     instance::{listen as listen_for_starts, send_to_running},
     page::PageHandle,

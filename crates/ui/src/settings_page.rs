@@ -29,6 +29,9 @@ pub struct SettingsSnapshot {
     pub lists: Vec<(SharedString, bool)>,
     /// A private run changes nothing.
     pub private: bool,
+    /// Whether the engines of this run draw with the graphics card (the setting applies at a
+    /// restart, so it can differ).
+    pub graphics_at_start: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +51,7 @@ pub enum SettingsEvent {
     List { name: String, on: bool },
     ClearData,
     MakeDefault,
+    GraphicsAcceleration(bool),
 }
 
 pub struct SettingsPage {
@@ -323,6 +327,28 @@ impl Render for SettingsPage {
             &p,
             cx,
         );
+        let graphics_on = s.graphics_acceleration.unwrap_or(shown.graphics_at_start);
+        let graphics_switch = self.switch(
+            "graphics",
+            graphics_on,
+            SettingsEvent::GraphicsAcceleration,
+            &p,
+            cx,
+        );
+        let graphics = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(graphics_switch)
+            .when(graphics_on != shown.graphics_at_start, |d| {
+                d.child(
+                    div()
+                        .text_size(px(type_scale::UI_S))
+                        .text_color(p.text_3)
+                        .child("Restart Inkr to apply"),
+                )
+            });
         let live = self.stepper(
             "live",
             format!("{} tabs", s.max_live_tabs),
@@ -431,6 +457,7 @@ impl Render for SettingsPage {
                     .child(row("Suspend a hidden tab after", suspend, &p))
                     .child(row("Unload a hidden tab after", discard, &p))
                     .child(row("Keep loaded at most", live, &p))
+                    .child(row("Use graphics acceleration", graphics, &p))
                     .child(heading("Downloads"))
                     .child(row("Save to", folder, &p))
                     .child(row("Ask where to save each file", ask, &p)),

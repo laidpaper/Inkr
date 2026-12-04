@@ -8,6 +8,7 @@ mod crash;
 mod data;
 mod downloads;
 mod extensions;
+mod graphics;
 mod instance;
 mod keymap;
 mod perf;
@@ -81,6 +82,7 @@ fn main() {
             data::init(cx);
             profile::init(cx);
             settings::init(cx);
+            graphics::init(cx);
             downloads::init(cx);
             bookmarks::init(cx);
             session::init(cx);

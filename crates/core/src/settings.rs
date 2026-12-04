@@ -83,6 +83,9 @@ pub struct Settings {
     pub download_folder: Option<String>,
     /// Filter lists the user switched off, by name.
     pub lists_off: Vec<String>,
+    /// Whether the engine draws with the graphics card (ADR-013). `None` until the first start
+    /// decides it from the graphics card; applied when the browser starts.
+    pub graphics_acceleration: Option<bool>,
 }
 
 impl Default for Settings {
@@ -98,6 +101,7 @@ impl Default for Settings {
             max_live_tabs: policy.max_live as u32,
             download_folder: None,
             lists_off: Vec::new(),
+            graphics_acceleration: None,
         }
     }
 }
@@ -145,10 +149,15 @@ mod tests {
         let some = Settings::from_json(r#"{"theme":"dark","new_thing":1}"#);
         assert_eq!(some.theme, ThemeChoice::Dark);
         assert_eq!(some.search_engine, SearchEngine::DuckDuckGo);
+        assert_eq!(
+            some.graphics_acceleration, None,
+            "older files: not decided yet"
+        );
         let mut changed = Settings {
             startup: StartupChoice::Homepage,
             homepage: "https://a.test/".into(),
             lists_off: vec!["easyprivacy".into()],
+            graphics_acceleration: Some(false),
             ..Settings::default()
         };
         assert_eq!(Settings::from_json(&changed.to_json()), changed);

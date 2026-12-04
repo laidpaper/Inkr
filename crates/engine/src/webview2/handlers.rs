@@ -284,10 +284,16 @@ pub(super) fn register(
         // SAFETY: `kind` outlives the call.
         unsafe { args.ProcessFailedKind(&mut kind)? };
         // Only deaths that leave this page unusable. (An unresponsive renderer or a dead GPU /
-        // utility process recovers by itself.)
+        // utility process recovers by itself.) A dead GPU process is still reported: repeated
+        // ones turn graphics acceleration off (ADR-013).
         let name = match kind {
             COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "BrowserProcessExited",
             COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => "RenderProcessExited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => {
+                tracing::warn!(?tab, "the engine's GPU process exited");
+                send(&tx2, tab, EngineEvent::GpuProcessExited);
+                return Ok(());
+            }
             other => {
                 tracing::debug!(kind = other.0, "ignoring non-fatal process failure");
                 return Ok(());

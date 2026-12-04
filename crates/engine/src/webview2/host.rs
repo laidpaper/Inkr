@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    path::Path,
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
 };
 
@@ -29,8 +29,13 @@ use crate::EngineError;
 /// How the engine and its pages are set up.
 #[derive(Default, Clone)]
 pub struct EngineOptions {
-    /// Extra Chromium switches (measurement runs only).
+    /// Extra Chromium switches: `--disable-gpu` without graphics acceleration (ADR-013), and
+    /// whatever a measurement run tries.
     pub browser_arguments: String,
+    /// Switches to start with instead when another process of the profile already runs WebView2
+    /// on the same data folder with different ones (WebView2 then refuses `browser_arguments`):
+    /// the browser's other setting of graphics acceleration, so that a window still opens.
+    pub browser_arguments_if_busy: Option<String>,
     /// Content filtering; `None` leaves every request alone.
     pub filter: Option<Rc<dyn PageFilter>>,
     /// Pages browse privately: their cookies and storage are gone with the last of them.
@@ -84,6 +89,7 @@ impl EngineHost {
         create_environment(
             user_data_dir,
             &options.browser_arguments,
+            options.browser_arguments_if_busy,
             Rc::downgrade(&inner),
         )?;
         Ok(Self { inner })
@@ -167,11 +173,18 @@ impl EngineHost {
     }
 }
 
+/// What WebView2 answers when the data folder is already in use with other environment options:
+/// `HRESULT_FROM_WIN32(ERROR_INVALID_STATE)`.
+const OPTIONS_MISMATCH: windows::core::HRESULT = windows::core::HRESULT(0x8007_139F_u32 as i32);
+
 fn create_environment(
     user_data_dir: &Path,
     browser_arguments: &str,
+    if_busy: Option<String>,
     weak: Weak<RefCell<HostInner>>,
 ) -> Result<(), EngineError> {
+    let retry_dir: PathBuf = user_data_dir.to_owned();
+    let mismatch_note = "the data folder is in use with other switches; using theirs";
     let data_dir = hstring(&user_data_dir.to_string_lossy());
     let options = CoreWebView2EnvironmentOptions::default();
     // Always, so that every process sharing a data folder asks for the same (ADR-010).
@@ -189,6 +202,18 @@ fn create_environment(
             };
             match (error_code, environment) {
                 (Ok(()), Some(env)) => on_environment_ready(&host, env),
+                // Another process of the profile runs WebView2 here with the other setting of
+                // graphics acceleration: open with that one; the setting applies at a restart.
+                (Err(e), _) if e.code() == OPTIONS_MISMATCH && if_busy.is_some() => {
+                    let args = if_busy.clone().unwrap_or_default();
+                    tracing::warn!(%args, "{mismatch_note}");
+                    drop(host);
+                    if let Err(e) = create_environment(&retry_dir, &args, None, weak.clone()) {
+                        if let Some(host) = weak.upgrade() {
+                            on_environment_failed(&host, format!("Could not start WebView2: {e}"));
+                        }
+                    }
+                }
                 (Err(e), _) => {
                     on_environment_failed(&host, format!("Could not start WebView2: {e}"))
                 }
