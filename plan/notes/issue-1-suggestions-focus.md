@@ -44,6 +44,13 @@ window is opaque (no transparency with DirectComposition off, see P3 findings):
 - The list now opens for any text (the first row is always there), so `p5-smoke` clicks the first
   match lower down and expects the list to stay open with no matches. The address bar's
   right-click menu closes the list first.
+- Found in the first Windows build (823808f): the list sat ~20 px right of the address bar and
+  its right and bottom padding were cut off. GPUI's borderless windows keep Windows' invisible
+  resize frame outside their client area (`get_client_area_insets`: the frame thickness on the
+  left, right and bottom, ~1 px on top on Windows 11), and GPUI adds it back when it places a
+  window itself (`calculate_window_rect`). Our own `SetWindowPos` gave the client rectangle as the
+  window rectangle. `engine::popup` now measures the insets (`GetWindowRect` against the client
+  rect) and grows the window rectangle by them.
 - Not done: a shadow under the panel (needs a transparent window or a DWM frame), and the other
   popups (menus) still have square corners; `round_popup_corners` could give them rounded ones.
 
