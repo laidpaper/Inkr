@@ -40,11 +40,15 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
 - [ ] Settings → General: version, "Check now", the switch.
 
 ### 9.4 Installer: WebView2 runtime and upgrades
-- [ ] Chain the Evergreen bootstrapper: if the runtime's registry key is missing, the installer
-      downloads and runs `MicrosoftEdgeWebview2Setup.exe` (per-user). Check the license terms for
-      redistributing the bootstrapper first.
+- [x] Chain the Evergreen bootstrapper: if the runtime's `pv` value is missing (per machine or per
+      user), the installer downloads `MicrosoftEdgeWebview2Setup.exe` from Microsoft and runs it
+      with `/silent /install` without elevation (a per-user runtime). Downloaded at install time,
+      not bundled, so nothing of Microsoft's is redistributed. A failed download does not stop the
+      install. _Written, not yet compiled or run: needs the hand-run Build and
+      `manual-checklist.md` 1b._
 - [ ] Installing over an older version keeps profiles and settings; a running Inkr is closed and
-      restarted.
+      restarted. _The installer never touches `%LOCALAPPDATA%\Inkr`; to be checked by hand
+      (`manual-checklist.md` 5)._
 - [ ] Add `.pdf` to the file associations only if PDFs open well in our tab (decide in testing).
 
 ### 9.5 Code signing: skipped for 0.1

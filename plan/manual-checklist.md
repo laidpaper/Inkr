@@ -9,6 +9,7 @@ the issue number, in the Result column, and the date and build at the top of `no
 | # | Check | Steps | Result |
 |---|---|---|---|
 | 1 | Fresh install | New Windows user account. Run `InkrSetup.exe` (SmartScreen: "More info", "Run anyway"). Inkr starts at the end; it is in the Start menu; installed under `%LOCALAPPDATA%\Programs\Inkr` without an administrator prompt. | |
+| 1b | Runtime missing | On a Windows 10 machine (or VM) without the WebView2 Runtime: the installer downloads and installs it, then Inkr starts and shows pages. With the network off: the installer says it could not download, installs anyway, and Inkr's first start explains how to get the runtime. | |
 | 2 | Default browser | Settings → General → "Make default" opens Windows Default apps; Inkr is listed and can be chosen for http, https, .htm and .html. | |
 | 3 | Links from other apps | With Inkr running, click a link in another app (e.g. Mail, a PDF reader) and run `start https://example.com` in a terminal: each opens as a new tab in the running window, which comes to the front. | |
 | 4 | Address on the command line | With Inkr closed, `inkr.exe https://example.com` starts it on that page. | |
