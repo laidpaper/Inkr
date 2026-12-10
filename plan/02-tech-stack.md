@@ -26,7 +26,7 @@
 | `serde`, `serde_json` | latest | core, storage | Session/settings serialization. |
 | `rusqlite` (feature `bundled`) | latest | storage (P5) | History/bookmarks DB. |
 | `adblock` (Brave) | latest | engine/blocker (P6) | Network filter matching with EasyList/EasyPrivacy. |
-| `blitz-*` | latest | reader (P9, optional) | Rust HTML/CSS renderer for reader mode. |
+| `blitz-*` | latest | reader (P10, optional) | Rust HTML/CSS renderer for reader mode. |
 
 ## Workspace `Cargo.toml` essentials
 

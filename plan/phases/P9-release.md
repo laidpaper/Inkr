@@ -1,0 +1,90 @@
+# P9 — Release 0.1: verify, update, ship
+
+_Added 2026-12-10. The Blitz reader, numbered P9 until then, is now P10._
+
+**Goal:** Turn the M4 build into something a person can install from a release page and keep up to
+date: one gathered hand check, versioned releases, auto-update, a WebView2 runtime fallback in
+the installer, crash reports for non-Rust crashes and the startup
+budget met.
+
+**Ground rules kept from today:** the Build workflow stays `workflow_dispatch` only (no push or tag
+triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; no telemetry.
+
+## Tasks
+
+### 9.1 One manual checklist
+- [x] `plan/manual-checklist.md`: every "Unverified" / "Not checked" item from the README status
+      table and the findings files (P1 light/dark switch and 125/150% scale, P2 Ctrl+Shift+T, P3
+      keys in a focused page and F11, P4 audio tab 20 min, P7 real camera and toast, P8 install,
+      default browser, snap layouts, ADR-013), each with steps and a result column.
+- [ ] Walk it once on the installed build; file a bug issue for each failure; record results in
+      `notes/P9-findings.md`.
+
+### 9.2 Versioned releases (hand-run)
+- [ ] Build workflow: an optional `version` input. When set (master only), it checks that the
+      `app` crate version matches, creates release `v<version>` with `InkrSetup-<version>.exe`,
+      `inkr.exe` and a `SHA256SUMS` file, and keeps `latest-build` as today.
+- [ ] `CHANGELOG.md`; the release body is the changelog section.
+- [ ] Bump to `0.1.0` and cut the first release.
+
+### 9.3 Auto-update (ADR-014 first)
+- [ ] ADR-014: how and when to check. Proposal: one request a day to GitHub's
+      `releases/latest` JSON, a setting "Check for updates" (on by default, stated in
+      `PRIVACY.md`, since it is a request we make that is not the user's), no data sent beyond
+      the request itself.
+- [ ] `core::update`: parse the release JSON, compare semver, pick the installer asset; unit tests.
+- [ ] Download in the background, check SHA-256 against `SHA256SUMS`, show a notice bar
+      "Inkr 0.x is ready, restart to update"; on restart run the installer with
+      `/VERYSILENT /SUPPRESSMSGBOXES` (Inno closes and restarts Inkr).
+- [ ] Settings → General: version, "Check now", the switch.
+
+### 9.4 Installer: WebView2 runtime and upgrades
+- [ ] Chain the Evergreen bootstrapper: if the runtime's registry key is missing, the installer
+      downloads and runs `MicrosoftEdgeWebview2Setup.exe` (per-user). Check the license terms for
+      redistributing the bootstrapper first.
+- [ ] Installing over an older version keeps profiles and settings; a running Inkr is closed and
+      restarted.
+- [ ] Add `.pdf` to the file associations only if PDFs open well in our tab (decide in testing).
+
+### 9.5 Code signing: skipped for 0.1
+- [x] Decided 2026-12-10 (Vinh): no signing for now, to keep things simple. Releases ship the
+      unsigned `inkr.exe` and installer; Windows SmartScreen will warn on first run ("More info",
+      "Run anyway"), and the README says so. Signing stays in `backlog.md` (SignPath Foundation
+      needs an OSI license; Azure Artifact Signing is paid).
+
+### 9.6 Crash reports for non-Rust crashes
+- [ ] An unhandled-exception filter writes a minidump and a short report next to the panic reports
+      (`crashes\`), newest 20 kept. Lives in `crates/engine/src/webview2/` (or a sibling module
+      under the same rule, recorded in an ADR if it moves).
+- [ ] Settings → General: "Open crash folder". Nothing is ever uploaded.
+
+### 9.7 Startup under 300 ms
+- [ ] Start the WebView2 environment before `Application::new()` (backlog: saves up to ≈ 240 ms
+      until the first page can load).
+- [ ] Try creating GPUI's Direct3D device off the main thread or with a different adapter; if it
+      needs a GPUI patch, record it in `notes/` and keep it small.
+- [ ] Re-measure with `scripts/perf-run.ps1` on the release build, cold after a reboot; update
+      `perf.md`.
+
+### 9.8 Daily-driver papercuts (pick by time left)
+- [ ] Warn before closing a window that is still downloading (today: cancelled silently).
+- [ ] Close the empty tab a `target=_blank` download leaves behind.
+- [ ] ADR-013 follow-up: on the UHD 630 machine, test whether a narrower switch than
+      `--disable-gpu` prevents the freeze; update `core::NO_ACCELERATION_ARGUMENTS` if so.
+
+## Acceptance
+- [ ] Every row of `plan/manual-checklist.md` passes or has an open issue.
+- [ ] `v0.1.0` is on the releases page, built by a hand-run workflow, with checksums.
+- [ ] Fresh Windows user account without the WebView2 runtime: installer gets the runtime, Inkr
+      starts, can be made the default browser, and links from other apps open in the running
+      instance.
+- [ ] A build at 0.1.0 offers 0.1.1 within a day of it being released, installs it on restart and
+      keeps tabs, history and settings.
+- [ ] A forced access violation (debug-only trigger) leaves a minidump in `crashes\`.
+- [ ] Cold start to first frame < 300 ms on the release build, or the gap and its cause recorded
+      in `perf.md` with a backlog item.
+- [ ] README tells users how to get past the SmartScreen warning for the unsigned build.
+
+## Open
+- 9.3 waits for one choice: whether "Check for updates" is on by default (ADR-014).
+- Not to be changed by this phase: the Build workflow runs only when started by hand.

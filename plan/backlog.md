@@ -27,7 +27,8 @@ starting it.
 
 ## Platform
 - Auto-update.
-- Code signing.
+- Code signing (skipped for 0.1 on 2026-12-10). Routes: SignPath Foundation (free for open-source
+  projects; needs an OSI license, which the repo lacks) or Azure Artifact Signing (paid monthly).
 - macOS/Linux backends (wry or per-OS) behind `PageView`.
 - Composition hosting (ADR-004 option 4).
 

@@ -28,6 +28,7 @@ A fast, lightweight desktop browser for Windows.
 | [02-tech-stack.md](02-tech-stack.md) | Dependencies, versions, build profiles |
 | [03-conventions.md](03-conventions.md) | Code style, errors, logging, unsafe/COM rules, testing, git |
 | [backlog.md](backlog.md) | Feature ideas *after* the core phases |
+| [manual-checklist.md](manual-checklist.md) | Every check that needs a person on Windows, with results |
 | [decisions/](decisions/) | Architecture Decision Records (ADRs); the product name is ADR-006 |
 | [notes/](notes/) | Findings from spikes and implementation (created as needed) |
 | [design/](design/) | Visual design: `design-spec.md` (source of truth) and `mockup.html` |
@@ -46,8 +47,9 @@ A fast, lightweight desktop browser for Windows.
 | P5 — History, bookmarks, sessions | [phases/P5-data.md](phases/P5-data.md) | ✅ Done (2026-12-02). History, bookmarks, session restore, suggestions and per-site zoom work and are checked by `scripts/p5-smoke.ps1` on a hidden desktop. Not done: import from Chrome/Edge, search-engine suggestions, inline autocomplete of the host (all in `backlog.md`) |
 | P6 — Privacy, ad-block, profiles | [phases/P6-privacy.md](phases/P6-privacy.md) | ✅ Done (2026-12-03). Blocking, per-site shield, profiles, private windows, clearing data; checked by `scripts/p6-smoke.ps1` and, with the real lists, `scripts/filters-real.ps1`. Generic hiding, uBlock Origin's scriptlets (`decisions/ADR-009`, `scripts/scriptlets-real.ps1`), a global switch and browser extensions (`decisions/ADR-010`) added the same day |
 | P7 — Downloads, permissions, dialogs | [phases/P7-downloads-permissions.md](phases/P7-downloads-permissions.md) | ✅ Done (2026-12-03). Our own download bar and page, permission bar and site menu, certificate warning, sign-in form and popup blocker (`decisions/ADR-011`), checked by `scripts/p7-smoke.ps1` on a hidden desktop. Camera checked with Chromium's fake device only. Not checked: a real camera or microphone, the Windows notification toast, resuming a failed download |
-| P8 — Settings, polish, packaging | [phases/P8-polish-packaging.md](phases/P8-polish-packaging.md) | 🟨 Built and smoke-tested (`scripts/p8-smoke.ps1`). Open: compile and try the installer (needs Inno Setup), default-browser registration, snap layouts and the manual regression — `notes/P8-findings.md` |
-| P9 — Blitz reader mode (optional) | [phases/P9-blitz-reader.md](phases/P9-blitz-reader.md) | ⬜ Not started |
+| P8 — Settings, polish, packaging | [phases/P8-polish-packaging.md](phases/P8-polish-packaging.md) | 🟨 Built and smoke-tested (`scripts/p8-smoke.ps1`); the installer compiles in the hand-run Build workflow. Open: install, default-browser registration, uninstall, snap layouts and the manual regression, all by hand on Windows (`manual-checklist.md` 1–8). WebView2 bootstrapper moved to P9; code signing skipped for now |
+| P9 — Release 0.1: verify, update, ship | [phases/P9-release.md](phases/P9-release.md) | 🟨 Started 2026-12-10. Manual checklist written (`manual-checklist.md`) |
+| P10 — Blitz reader mode (optional) | [phases/P10-blitz-reader.md](phases/P10-blitz-reader.md) | ⬜ Not started (numbered P9 until 2026-12-10) |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⏸ blocked (see notes)
 
@@ -57,3 +59,4 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⏸ blocked (see note
 - **M2 "It's fast"** = P4: measured to hit the budgets in `00-vision.md`.
 - **M3 "It remembers"** = P5: history, bookmarks, session restore.
 - **M4 "Daily driver"** = P6–P8: ad-block, downloads, settings, installer.
+- **M5 "Release 0.1"** = P9: checked by hand, versioned releases, auto-update.
