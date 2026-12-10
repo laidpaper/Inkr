@@ -21,11 +21,12 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
       `notes/P9-findings.md`.
 
 ### 9.2 Versioned releases (hand-run)
-- [ ] Build workflow: an optional `version` input. When set (master only), it checks that the
-      `app` crate version matches, creates release `v<version>` with `InkrSetup-<version>.exe`,
-      `inkr.exe` and a `SHA256SUMS` file, and keeps `latest-build` as today.
-- [ ] `CHANGELOG.md`; the release body is the changelog section.
-- [ ] Bump to `0.1.0` and cut the first release.
+- [x] Build workflow: a `release` input. When ticked (master only), it creates release
+      `v<version>` (version from `Cargo.toml`) with `InkrSetup.exe`, `inkr.exe` and `SHA256SUMS`,
+      and stops if the release exists. `latest-build` works as before and gets `SHA256SUMS` too.
+- [x] `CHANGELOG.md`; the release body is the changelog section.
+- [ ] Cut the first release (`0.1.0`, already the version) once the manual checklist passes:
+      `gh workflow run build.yml -f release=true`. _By hand, the user's call._
 
 ### 9.3 Auto-update (ADR-014 first)
 - [ ] ADR-014: how and when to check. Proposal: one request a day to GitHub's
