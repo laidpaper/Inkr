@@ -59,3 +59,8 @@ the issue number, in the Result column, and the date and build at the top of `no
 | 28 | Camera and microphone | A site asking for the real camera and microphone (e.g. a video-call test page): the permission bar asks, the answer is remembered, the device works. | |
 | 29 | Notification toast | Allow notifications on a test page and trigger one: Windows shows the toast. | |
 | 30 | Failed download | Start a large download, cut the network midway, reconnect, resume from the download page. | |
+
+## Crash reports (P9)
+| # | Check | Steps | Result |
+|---|---|---|---|
+| 31 | Minidump | Debug build: `$env:INKR_CRASH="access-violation"; cargo run -p app`. The process dies at once and `%LOCALAPPDATA%\Inkr\crashes` has a new `crash-…-<pid>.dmp` that opens in WinDbg or Visual Studio with the faulting line in `crash_for_test`. The next start logs "newest crash dump". | |

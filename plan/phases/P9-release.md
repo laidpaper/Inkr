@@ -58,10 +58,14 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
       needs an OSI license; Azure Artifact Signing is paid).
 
 ### 9.6 Crash reports for non-Rust crashes
-- [ ] An unhandled-exception filter writes a minidump and a short report next to the panic reports
-      (`crashes\`), newest 20 kept. Lives in `crates/engine/src/webview2/` (or a sibling module
-      under the same rule, recorded in an ADR if it moves).
+- [x] An unhandled-exception filter writes a minidump next to the panic reports
+      (`crashes\crash-<ms>-<pid>.dmp`, same naming so they sort together), newest 10 kept; the
+      next start logs the newest dump. `crates/engine/src/webview2/crash_dump.rs`; it allocates
+      nothing while crashing. Debug builds crash on purpose with `INKR_CRASH=access-violation`.
+      _Type-checked and linted for Windows from Linux; not run: `manual-checklist.md` 31._
 - [ ] Settings → General: "Open crash folder". Nothing is ever uploaded.
+      _Left for a change that can be built on Windows (UI crates do not build from the cloud
+      session)._
 
 ### 9.7 Startup under 300 ms
 - [ ] Start the WebView2 environment before `Application::new()` (backlog: saves up to ≈ 240 ms

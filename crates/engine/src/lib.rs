@@ -6,7 +6,9 @@ pub mod webview2;
 pub use error::EngineError;
 pub use inkr_core::{EngineEvent, TabEvent};
 pub use webview2::{
-    auth, certificates, downloads,
+    auth, certificates,
+    crash_dump::{crash_for_test, install_crash_dumps},
+    downloads,
     graphics::graphics_adapters,
     host::{EngineHost, EngineOptions},
     instance::{listen as listen_for_starts, send_to_running},

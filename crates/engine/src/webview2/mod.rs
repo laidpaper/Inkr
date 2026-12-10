@@ -5,6 +5,7 @@ mod blocking;
 pub mod certificates;
 mod clear_data;
 mod context_menu;
+pub mod crash_dump;
 pub mod downloads;
 mod extensions;
 mod find;
