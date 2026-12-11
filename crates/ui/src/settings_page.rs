@@ -56,6 +56,7 @@ pub enum SettingsEvent {
     GraphicsAcceleration(bool),
     CheckForUpdates(bool),
     CheckNow,
+    OpenCrashFolder,
 }
 
 pub struct SettingsPage {
@@ -428,6 +429,14 @@ impl Render for SettingsPage {
                     .text_color(p.text_3)
                     .child(format!("Inkr {}", shown.version)),
             );
+        let crash_folder = self.pill(
+            "crash-folder",
+            "Open folder",
+            false,
+            SettingsEvent::OpenCrashFolder,
+            &p,
+            cx,
+        );
         let default_browser = self.pill(
             "make-default",
             "Open Windows default apps…",
@@ -479,6 +488,7 @@ impl Render for SettingsPage {
                     .child(row("Search with", group(search), &p))
                     .child(row("Default browser", default_browser, &p))
                     .child(row("Check for updates daily", updates, &p))
+                    .child(row("Crash reports (never sent)", crash_folder, &p))
                     .child(heading("Appearance"))
                     .child(row("Theme", group(theme_pills), &p))
                     .child(heading("Privacy"))

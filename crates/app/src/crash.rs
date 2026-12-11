@@ -18,7 +18,8 @@ use crate::data;
 /// Reports kept; older ones are deleted.
 const KEPT: usize = 20;
 
-fn folder() -> Option<PathBuf> {
+/// `%LOCALAPPDATA%\Inkr\crashes`.
+pub fn folder() -> Option<PathBuf> {
     data::root().map(|root| root.join("crashes"))
 }
 

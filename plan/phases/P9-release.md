@@ -65,9 +65,8 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
       next start logs the newest dump. `crates/engine/src/webview2/crash_dump.rs`; it allocates
       nothing while crashing. Debug builds crash on purpose with `INKR_CRASH=access-violation`.
       _Type-checked and linted for Windows from Linux; not run: `manual-checklist.md` 31._
-- [ ] Settings → General: "Open crash folder". Nothing is ever uploaded.
-      _Left for a change that can be built on Windows (UI crates do not build from the cloud
-      session)._
+- [x] Settings → General: "Crash reports (never sent)" → "Open folder". Nothing is ever
+      uploaded.
 
 ### 9.7 Startup under 300 ms
 - [ ] Start the WebView2 environment before `Application::new()` (backlog: saves up to ≈ 240 ms

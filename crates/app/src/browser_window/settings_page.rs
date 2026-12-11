@@ -97,6 +97,12 @@ impl BrowserWindow {
                 }
             }
             SettingsEvent::CheckNow => crate::update::check_now(cx),
+            SettingsEvent::OpenCrashFolder => {
+                if let Some(folder) = crate::crash::folder() {
+                    let _ = std::fs::create_dir_all(&folder);
+                    cx.open_with_system(&folder);
+                }
+            }
             SettingsEvent::MakeDefault => {
                 if let Err(e) = inkr_engine::open_default_apps_settings() {
                     tracing::warn!(error = %e, "could not open the Windows settings");
