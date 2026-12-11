@@ -70,3 +70,10 @@ the issue number, in the Result column, and the date and build at the top of `no
 | # | Check | Steps | Result |
 |---|---|---|---|
 | 31 | Minidump | Debug build: `$env:INKR_CRASH="access-violation"; cargo run -p app`. The process dies at once and `%LOCALAPPDATA%\Inkr\crashes` has a new `crash-…-<pid>.dmp` that opens in WinDbg or Visual Studio with the faulting line in `crash_for_test`. The next start logs "newest crash dump". | |
+
+## Updates (P9, ADR-014)
+| # | Check | Steps | Result |
+|---|---|---|---|
+| 34 | Update end to end | Install release `v0.1.0`. Release `v0.1.1` (raise the version, add a changelog section, hand-run Build with "release"). Start the installed 0.1.0 with a day since the last check (or Settings → "Check now"): the bar says "Inkr 0.1.1 is ready to install"; "Restart to update" closes Inkr, installs quietly and starts 0.1.1 with all windows and tabs back. | |
+| 35 | Not installed | Run a downloaded plain `inkr.exe` 0.1.0 with 0.1.1 out: the bar says "Inkr 0.1.1 is out"; "Download page" opens the release page in a tab. | |
+| 36 | Switched off | Turn "Check for updates daily" off: "Check now" still works, and no request goes out at start (the log has no "update check" line). | |

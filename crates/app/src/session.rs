@@ -67,6 +67,12 @@ impl Session {
         }
     }
 
+    /// Writes every open window now: the browser is about to restart to update (ADR-014), so all
+    /// of them come back, not only the last to close.
+    pub fn save_all(&mut self, cx: &mut Context<Self>) {
+        self.save_now(cx);
+    }
+
     fn save_soon(&mut self, cx: &mut Context<Self>) {
         if self.save_pending {
             return;

@@ -29,7 +29,7 @@ A fast, lightweight desktop browser for Windows.
 | [03-conventions.md](03-conventions.md) | Code style, errors, logging, unsafe/COM rules, testing, git |
 | [backlog.md](backlog.md) | Feature ideas *after* the core phases |
 | [manual-checklist.md](manual-checklist.md) | Every check that needs a person on Windows, with results |
-| [decisions/](decisions/) | Architecture Decision Records (ADRs); the product name is ADR-006 |
+| [decisions/](decisions/) | Architecture Decision Records (ADRs); the product name is ADR-006, updates ADR-014 |
 | [notes/](notes/) | Findings from spikes and implementation (created as needed) |
 | [design/](design/) | Visual design: `design-spec.md` (source of truth) and `mockup.html` |
 | [reviews/](reviews/) | Code reviews per phase — **open findings must be fixed before the next phase** |

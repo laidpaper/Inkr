@@ -26,7 +26,7 @@ starting it.
 - Detect unsaved form data before discarding tabs.
 
 ## Platform
-- Auto-update.
+- Auto-update: done in P9 (ADR-014). Later: install at quit instead of asking for a restart.
 - Code signing (skipped for 0.1 on 2026-12-10). Routes: SignPath Foundation (free for open-source
   projects; needs an OSI license, which the repo lacks) or Azure Artifact Signing (paid monthly).
 - macOS/Linux backends (wry or per-OS) behind `PageView`.

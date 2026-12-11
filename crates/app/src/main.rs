@@ -21,6 +21,7 @@ mod shields;
 mod site_zoom;
 #[cfg(any(debug_assertions, feature = "test-hook"))]
 mod test_hook;
+mod update;
 
 use gpui::{App, Application};
 
@@ -83,6 +84,7 @@ fn main() {
             profile::init(cx);
             settings::init(cx);
             graphics::init(cx);
+            update::init(cx);
             downloads::init(cx);
             bookmarks::init(cx);
             session::init(cx);

@@ -59,6 +59,7 @@ mod suggest;
 
 pub use lifecycle::DEFAULT_TICK as DEFAULT_LIFECYCLE_TICK;
 mod tabs;
+mod update;
 
 pub struct BrowserWindow {
     state: BrowserState,
@@ -222,6 +223,7 @@ impl BrowserWindow {
             cx.observe_window_appearance(window, |_, window, cx| theme::apply(window, cx)),
             // The notice that repeated GPU crashes turned graphics acceleration off.
             cx.observe(&crate::graphics::model(cx), |_, _, cx| cx.notify()),
+            cx.observe(&crate::update::model(cx), |_, _, cx| cx.notify()),
             // The window-control circles turn grey while the window is in the background, and the
             // address bar suggestions close.
             cx.observe_window_activation(window, |this, window, cx| {
@@ -1117,6 +1119,7 @@ impl Render for BrowserWindow {
         let permission_bar = self.permission_bar(cx);
         let popup_bar = self.popup_bar(cx);
         let graphics_bar = self.graphics_bar(cx);
+        let update_bar = self.update_bar(cx);
         let active_page = self.active_page().cloned();
         let content_rect = self.content_rect.clone();
         let crashed = active.is_some_and(|t| t.crashed);
@@ -1337,6 +1340,7 @@ impl Render for BrowserWindow {
             .children(permission_bar)
             .children(popup_bar)
             .children(graphics_bar)
+            .children(update_bar)
             .when(self.finding.is_some(), |d| d.child(self.find_bar.clone()))
             .child(content)
             .children(download_bar)

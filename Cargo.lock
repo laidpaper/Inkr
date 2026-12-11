@@ -126,10 +126,12 @@ dependencies = [
  "inkr-storage",
  "inkr-ui",
  "raw-window-handle",
+ "sha2 0.10.9",
  "time",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "ureq",
  "zip",
 ]
 

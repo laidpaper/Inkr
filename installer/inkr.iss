@@ -81,6 +81,8 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 [Run]
 Filename: "{tmp}\{#WebView2Setup}"; Parameters: "/silent /install"; StatusMsg: "Installing the Microsoft Edge WebView2 Runtime..."; Check: WebView2Downloaded; Flags: waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
+; An update Inkr started itself (`/VERYSILENT /update=1`, ADR-014): start it again when done.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
 
 [Code]
 var
@@ -101,6 +103,11 @@ function WebView2Installed: Boolean;
 begin
   Result := HasRuntimeVersion(HKLM32, 'SOFTWARE\{#WebView2Client}') or
     HasRuntimeVersion(HKCU, 'Software\{#WebView2Client}');
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
 end;
 
 function WebView2Downloaded: Boolean;

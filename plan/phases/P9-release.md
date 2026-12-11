@@ -28,16 +28,18 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
 - [ ] Cut the first release (`0.1.0`, already the version) once the manual checklist passes:
       `gh workflow run build.yml -f release=true`. _By hand, the user's call._
 
-### 9.3 Auto-update (ADR-014 first)
-- [ ] ADR-014: how and when to check. Proposal: one request a day to GitHub's
-      `releases/latest` JSON, a setting "Check for updates" (on by default, stated in
-      `PRIVACY.md`, since it is a request we make that is not the user's), no data sent beyond
-      the request itself.
-- [ ] `core::update`: parse the release JSON, compare semver, pick the installer asset; unit tests.
-- [ ] Download in the background, check SHA-256 against `SHA256SUMS`, show a notice bar
-      "Inkr 0.x is ready, restart to update"; on restart run the installer with
-      `/VERYSILENT /SUPPRESSMSGBOXES` (Inno closes and restarts Inkr).
-- [ ] Settings → General: version, "Check now", the switch.
+### 9.3 Auto-update
+- [x] ADR-014 (`decisions/ADR-014-auto-update.md`): once a day, GitHub's `releases/latest`; the
+      setting "Check for updates daily" is on by default (the user's choice, 2026-12-10) and
+      stated in `PRIVACY.md`.
+- [x] `core::update`: parse the release JSON, compare versions, find the installer and its
+      checksum, when a check is due; unit tests.
+- [x] `app::update`: download in the background, check SHA-256 against `SHA256SUMS`, notice bar
+      "Inkr X is ready to install" / "Restart to update", which saves every window and runs the
+      installer silently; the installer starts Inkr again. A copy that was not installed only
+      links to the release page.
+- [x] Settings → General: the switch, "Check now" and the version.
+      _Compiled and linted for Windows from Linux; not run: `manual-checklist.md` 34._
 
 ### 9.4 Installer: WebView2 runtime and upgrades
 - [x] Chain the Evergreen bootstrapper: if the runtime's `pv` value is missing (per machine or per
@@ -98,5 +100,4 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
 - [ ] README tells users how to get past the SmartScreen warning for the unsigned build.
 
 ## Open
-- 9.3 waits for one choice: whether "Check for updates" is on by default (ADR-014).
 - Not to be changed by this phase: the Build workflow runs only when started by hand.
