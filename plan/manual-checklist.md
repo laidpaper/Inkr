@@ -60,6 +60,12 @@ the issue number, in the Result column, and the date and build at the top of `no
 | 29 | Notification toast | Allow notifications on a test page and trigger one: Windows shows the toast. | |
 | 30 | Failed download | Start a large download, cut the network midway, reconnect, resume from the download page. | |
 
+## Downloads (P9)
+| # | Check | Steps | Result |
+|---|---|---|---|
+| 32 | Close while downloading | Start a large download, close the window: a dialog asks; "Keep downloading" leaves the window open and the download going; closing again and "Close and cancel" closes it and the download shows as cancelled at the next start. | |
+| 33 | `target=_blank` download | Click a link with `target="_blank"` to a file (e.g. a release asset on GitHub): the download starts and no empty tab is left; the page with the link is in front. | |
+
 ## Crash reports (P9)
 | # | Check | Steps | Result |
 |---|---|---|---|

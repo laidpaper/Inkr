@@ -76,8 +76,11 @@ triggers); all `unsafe`/`windows` code stays in `crates/engine/src/webview2/`; n
       `perf.md`.
 
 ### 9.8 Daily-driver papercuts (pick by time left)
-- [ ] Warn before closing a window that is still downloading (today: cancelled silently).
-- [ ] Close the empty tab a `target=_blank` download leaves behind.
+- [x] Warn before closing a window that is still downloading (was: cancelled silently). GPUI's
+      system prompt, "Close and cancel" / "Keep downloading"; scripted runs are not asked.
+- [x] Close the empty tab a `target=_blank` download leaves behind (`Tab::shows_only_download`;
+      only tabs a page opened). _Both checked by compiling and linting for Windows; not run:
+      `manual-checklist.md` 32–33._
 - [ ] ADR-013 follow-up: on the UHD 630 machine, test whether a narrower switch than
       `--disable-gpu` prevents the freeze; update `core::NO_ACCELERATION_ARGUMENTS` if so.
 

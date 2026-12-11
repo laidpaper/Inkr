@@ -54,7 +54,8 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.state.open_tab(url, Some(opener));
+        let tab = self.state.open_tab(url, Some(opener));
+        self.opened_by_pages.insert(tab);
         self.after_tab_change(window, cx);
     }
 

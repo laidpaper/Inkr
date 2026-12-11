@@ -3,8 +3,8 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Instant};
 use futures::{channel::mpsc, StreamExt};
 use gpui::{
     canvas, div, prelude::*, px, App, Context, Entity, FocusHandle, ImageFormat, IntoElement,
-    KeyDownEvent, MouseButton, NavigationDirection, Render, ScrollHandle, SharedString,
-    Subscription, Window,
+    KeyDownEvent, MouseButton, NavigationDirection, PromptLevel, Render, ScrollHandle,
+    SharedString, Subscription, Window,
 };
 use inkr_core::{
     internal_page, is_internal_url,
@@ -88,6 +88,13 @@ pub struct BrowserWindow {
     settings_page: Entity<SettingsPage>,
     /// The downloads still going that started in this window's tabs.
     running_downloads: Vec<(TabId, DownloadId)>,
+    /// Tabs a page opened (`target=_blank`, `window.open`) that have shown nothing yet: closed
+    /// again if all they do is start a download.
+    opened_by_pages: std::collections::HashSet<TabId>,
+    /// The user agreed to close the window although downloads were still going.
+    close_confirmed: bool,
+    /// The question about closing is showing; a second click on Close does not ask again.
+    asking_to_close: bool,
     /// Permission requests waiting for the user.
     asks: Vec<permissions::Ask>,
     /// Tabs whose page was refused for its certificate; the warning shows instead of the page.
@@ -235,17 +242,16 @@ impl BrowserWindow {
         // Close the pages while the window they live in still exists.
         let view = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            // The session keeps the last window to close (what the next start brings back).
-            let id = Window::window_handle(window).window_id().as_u64();
-            let last = app_windows::browser_windows(cx).len() <= 1;
-            session::model(cx).update(cx, |s, cx| s.window_closing(id, last, cx));
-            if let Some(view) = view.upgrade() {
-                view.update(cx, |this, cx| {
-                    this.close_suggestions(cx);
-                    this.abandon_downloads(cx);
-                    this.close_all_pages();
-                });
+            let Some(view) = view.upgrade() else {
+                return true;
+            };
+            // Closing would cancel the downloads still going: ask first (P9 9.8).
+            let downloading = view.read(cx).running_downloads.len();
+            if downloading > 0 && !view.read(cx).close_confirmed && !scripted() {
+                view.update(cx, |this, cx| this.confirm_close(downloading, window, cx));
+                return false;
             }
+            view.update(cx, |this, cx| this.prepare_close(window, cx));
             true
         });
 
@@ -279,6 +285,9 @@ impl BrowserWindow {
             downloads_page,
             settings_page: settings_page.clone(),
             running_downloads: Vec::new(),
+            opened_by_pages: Default::default(),
+            close_confirmed: false,
+            asking_to_close: false,
             asks: Vec::new(),
             blocked_popups: HashMap::new(),
             refused: HashMap::new(),
@@ -356,6 +365,7 @@ impl BrowserWindow {
         self.zoom_hosts.retain(|id, _| state.tab(*id).is_some());
         self.load_started.retain(|id, _| state.tab(*id).is_some());
         self.blocked_popups.retain(|id, _| state.tab(*id).is_some());
+        self.opened_by_pages.retain(|id| state.tab(*id).is_some());
         self.refused
             .retain(|id, _| state.tab(*id).is_some_and(|t| !t.is_internal()));
         let open: Vec<TabId> = self.pages.keys().copied().collect();
@@ -900,6 +910,51 @@ impl BrowserWindow {
         }
     }
 
+    /// Everything that must happen before the window goes: the session notes it, and its pages
+    /// close (with their downloads) while the window they live in still exists.
+    fn prepare_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The session keeps the last window to close (what the next start brings back).
+        let id = Window::window_handle(window).window_id().as_u64();
+        let last = app_windows::browser_windows(cx).len() <= 1;
+        session::model(cx).update(cx, |s, cx| s.window_closing(id, last, cx));
+        self.close_suggestions(cx);
+        self.abandon_downloads(cx);
+        self.close_all_pages();
+    }
+
+    /// Asks whether to close the window although `count` downloads are still going; closes it if
+    /// the user says so.
+    fn confirm_close(&mut self, count: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.asking_to_close, true) {
+            return;
+        }
+        let message = if count == 1 {
+            "A download is still in progress".to_owned()
+        } else {
+            format!("{count} downloads are still in progress")
+        };
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &message,
+            Some("Closing this window cancels them."),
+            &["Close and cancel", "Keep downloading"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let close = answer.await == Ok(0);
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.asking_to_close = false;
+                if !close {
+                    return;
+                }
+                this.close_confirmed = true;
+                this.prepare_close(window, cx);
+                window.remove_window();
+            });
+        })
+        .detach();
+    }
+
     fn close_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.close_tab(id).is_some() {
             self.after_tab_change(window, cx);
@@ -1364,6 +1419,18 @@ fn extra_browser_arguments() -> String {
         return args;
     }
     String::new()
+}
+
+/// Scripted runs (the smoke scripts) close windows without being asked anything.
+fn scripted() -> bool {
+    #[cfg(any(debug_assertions, feature = "test-hook"))]
+    {
+        crate::test_hook::active()
+    }
+    #[cfg(not(any(debug_assertions, feature = "test-hook")))]
+    {
+        false
+    }
 }
 
 #[cfg(test)]
