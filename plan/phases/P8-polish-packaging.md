@@ -44,8 +44,8 @@ browser registration, crash/log handling.
 - [ ] Installer: Inno Setup or WiX (`cargo-wix`). Per-user install to
       `%LOCALAPPDATA%\Programs\Inkr` (no admin needed). Start menu shortcut, uninstaller,
       registry entries from 8.4.
-- [ ] Optional: chain WebView2 Evergreen bootstrapper in installer if runtime missing.
-- [ ] Code signing (later; note SmartScreen will warn for unsigned installers).
+- [ ] ~~Optional: chain WebView2 Evergreen bootstrapper in installer if runtime missing.~~ → moved to P9 task 9.4.
+- [ ] ~~Code signing~~ → skipped for now (2026-12-10, user's choice); in `backlog.md`. SmartScreen warns.
 
 ### 8.6 Reliability
 - [x] Panic hook writes a crash log (`%LOCALAPPDATA%\Inkr\crashes\`) before abort.
@@ -55,7 +55,8 @@ browser registration, crash/log handling.
 ### 8.7 Final pass
 - [x] Re-run P4 measurements on release build; update `perf.md`. _(1 and 10 tabs; not 50.)_
 - [ ] Full manual regression: every phase's acceptance list.
-      _All smoke scripts pass (`notes/P8-findings.md`); the hand checks are the user's._
+      _All smoke scripts pass (`notes/P8-findings.md`); the hand checks are the user's, gathered in
+      `plan/manual-checklist.md`._
 - [x] README.md at repo root: features, build instructions, screenshots.
 
 ## Acceptance

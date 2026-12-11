@@ -26,8 +26,9 @@ starting it.
 - Detect unsaved form data before discarding tabs.
 
 ## Platform
-- Auto-update.
-- Code signing.
+- Auto-update: done in P9 (ADR-014). Later: install at quit instead of asking for a restart.
+- Code signing (skipped for 0.1 on 2026-12-10). Routes: SignPath Foundation (free for open-source
+  projects; needs an OSI license, which the repo lacks) or Azure Artifact Signing (paid monthly).
 - macOS/Linux backends (wry or per-OS) behind `PageView`.
 - Composition hosting (ADR-004 option 4).
 
@@ -60,7 +61,5 @@ starting it.
 - One process asking another to open a window, so picking an open profile reuses its process.
 
 ## From P7
-- Close the empty tab a `target=_blank` download leaves behind.
-- Warn before closing a window that is still downloading (today: the downloads are cancelled).
 - Forget answers WebView2 itself saved in a profile before P7 (`ICoreWebView2Profile4`).
 - A settings home for "Ask where to save downloads" (P8) and a list of all site permissions.

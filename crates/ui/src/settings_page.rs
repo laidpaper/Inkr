@@ -32,6 +32,8 @@ pub struct SettingsSnapshot {
     /// Whether the engines of this run draw with the graphics card (the setting applies at a
     /// restart, so it can differ).
     pub graphics_at_start: bool,
+    /// This build's version, shown beside the update switch.
+    pub version: SharedString,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +54,9 @@ pub enum SettingsEvent {
     ClearData,
     MakeDefault,
     GraphicsAcceleration(bool),
+    CheckForUpdates(bool),
+    CheckNow,
+    OpenCrashFolder,
 }
 
 pub struct SettingsPage {
@@ -396,6 +401,42 @@ impl Render for SettingsPage {
             &p,
             cx,
         );
+        let updates_switch = self.switch(
+            "updates",
+            s.check_for_updates,
+            SettingsEvent::CheckForUpdates,
+            &p,
+            cx,
+        );
+        let check_now = self.pill(
+            "check-now",
+            "Check now",
+            false,
+            SettingsEvent::CheckNow,
+            &p,
+            cx,
+        );
+        let updates = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(updates_switch)
+            .child(check_now)
+            .child(
+                div()
+                    .text_size(px(type_scale::UI_S))
+                    .text_color(p.text_3)
+                    .child(format!("Inkr {}", shown.version)),
+            );
+        let crash_folder = self.pill(
+            "crash-folder",
+            "Open folder",
+            false,
+            SettingsEvent::OpenCrashFolder,
+            &p,
+            cx,
+        );
         let default_browser = self.pill(
             "make-default",
             "Open Windows default apps…",
@@ -446,6 +487,8 @@ impl Render for SettingsPage {
                     .child(row("Homepage (Alt+Home)", homepage, &p))
                     .child(row("Search with", group(search), &p))
                     .child(row("Default browser", default_browser, &p))
+                    .child(row("Check for updates daily", updates, &p))
+                    .child(row("Crash reports (never sent)", crash_folder, &p))
                     .child(heading("Appearance"))
                     .child(row("Theme", group(theme_pills), &p))
                     .child(heading("Privacy"))

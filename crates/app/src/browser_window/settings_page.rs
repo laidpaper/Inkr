@@ -29,6 +29,7 @@ impl BrowserWindow {
             lists,
             private: profile::is_private(),
             graphics_at_start: crate::graphics::at_start(cx),
+            version: env!("CARGO_PKG_VERSION").into(),
             settings: current,
         }
     }
@@ -88,6 +89,19 @@ impl BrowserWindow {
             SettingsEvent::ClearData => self.open_internal(InternalPage::ClearData, window, cx),
             SettingsEvent::GraphicsAcceleration(on) => {
                 settings::update(cx, |s| s.graphics_acceleration = Some(on))
+            }
+            SettingsEvent::CheckForUpdates(on) => {
+                settings::update(cx, |s| s.check_for_updates = on);
+                if on {
+                    crate::update::check_if_due(cx);
+                }
+            }
+            SettingsEvent::CheckNow => crate::update::check_now(cx),
+            SettingsEvent::OpenCrashFolder => {
+                if let Some(folder) = crate::crash::folder() {
+                    let _ = std::fs::create_dir_all(&folder);
+                    cx.open_with_system(&folder);
+                }
             }
             SettingsEvent::MakeDefault => {
                 if let Err(e) = inkr_engine::open_default_apps_settings() {

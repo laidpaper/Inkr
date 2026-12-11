@@ -53,13 +53,15 @@ impl BrowserWindow {
             .unwrap_or_default();
         let Some(folder) = downloads::folder(cx) else {
             tracing::warn!("there is no Downloads folder; the engine's choice is used");
-            self.start_download(tab, id, url, suggested.to_owned(), total, cx);
+            self.start_download(tab, id, url.clone(), suggested.to_owned(), total, cx);
+            self.close_if_only_download(tab, &url, window, cx);
             return;
         };
         let model = downloads::model(cx);
         let path = free_path(&folder, &name, |p| p.exists() || model.read(cx).claims(p));
         if !model.read(cx).asks_where() {
-            self.start_download(tab, id, url, path, total, cx);
+            self.start_download(tab, id, url.clone(), path, total, cx);
+            self.close_if_only_download(tab, &url, window, cx);
             return;
         }
         let suggested_name = path.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -76,16 +78,17 @@ impl BrowserWindow {
                 }
                 Err(_) => None,
             };
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 this.running_downloads.retain(|(_, d)| *d != id);
                 match chosen {
-                    Some(path) => this.start_download(tab, id, url, path, total, cx),
+                    Some(path) => this.start_download(tab, id, url.clone(), path, total, cx),
                     None => {
                         tracing::info!(id = id.0, "download not wanted");
                         engine::decide(id, None);
                         this.update_busy(tab);
                     }
                 }
+                this.close_if_only_download(tab, &url, window, cx);
             });
         })
         .detach();
@@ -105,6 +108,28 @@ impl BrowserWindow {
         self.update_busy(tab);
         engine::decide(id, Some(&path));
         cx.notify();
+    }
+
+    /// Closes a tab a page opened (`target=_blank`) if all it did was start this download: the
+    /// download goes on, its page kept out of sight until it is over (P7 findings).
+    fn close_if_only_download(
+        &mut self,
+        tab: TabId,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.opened_by_pages.remove(&tab) {
+            return;
+        }
+        if self
+            .state
+            .tab(tab)
+            .is_some_and(|t| t.shows_only_download(url))
+        {
+            tracing::info!(?tab, "closing the tab a download left empty");
+            self.close_tab(tab, window, cx);
+        }
     }
 
     /// A tab with a download or a question under way is neither suspended nor discarded.

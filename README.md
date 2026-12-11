@@ -59,6 +59,20 @@ build to people who can see the repository. A build of another branch never repl
 gh workflow run build.yml --ref fix/some-branch
 ```
 
+Every build also keeps a `SHA256SUMS` file. To publish a version, raise `version` in `Cargo.toml`,
+add its section to [CHANGELOG.md](CHANGELOG.md), merge to `master`, then:
+
+```powershell
+gh workflow run build.yml -f release=true
+```
+
+This creates the release `v<version>` with that section as its notes. It stops if the release
+exists already or the changelog has no section for the version.
+
+### Not code-signed
+Builds are not signed for now, so Windows SmartScreen warns the first time the installer or
+`inkr.exe` runs: choose **More info**, then **Run anyway**.
+
 ### Command line
 `inkr.exe [--profile <id>] [--private] [address or file ...]`. A start of a profile that is
 already running hands its addresses to it.

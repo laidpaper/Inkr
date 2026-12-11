@@ -24,8 +24,12 @@
   (`embed-resource`; the manifest is GPUI's).
 - The C runtime is linked statically (`.cargo/config.toml`); before, the release build needed
   `VCRUNTIME140.dll`.
-- `installer/inkr.iss` is written but **has never been compiled or run**: Inno Setup is not
-  installed here. No WebView2 bootstrapper is chained; not signed.
+- `installer/inkr.iss` **compiles**: the hand-run Build workflow (`.github/workflows/build.yml`) has
+  built `InkrSetup.exe` since 2026-12-04 and puts it on the `latest-build` release. It **has never
+  been installed or run**. No WebView2 bootstrapper is chained (P9 9.4); not signed (skipped for
+  now, 2026-12-10).
+- The `latest-build` of 2026-12-04 was built from `327bf6d`, before the graphics-acceleration switch
+  (`decisions/ADR-013`): run the Build workflow on master again before testing by hand.
 
 ## 8.6 Reliability
 - A panic writes one report per process (`crashes\crash-<time>-<pid>.txt`, newest 20 kept). A

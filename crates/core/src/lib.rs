@@ -22,6 +22,7 @@ mod settings;
 mod shortcuts;
 mod state;
 mod tab;
+pub mod update;
 pub mod url_input;
 mod zoom;
 

@@ -86,6 +86,9 @@ pub struct Settings {
     /// Whether the engine draws with the graphics card (ADR-013). `None` until the first start
     /// decides it from the graphics card; applied when the browser starts.
     pub graphics_acceleration: Option<bool>,
+    /// Ask GitHub once a day for a newer release, download it and install it at a restart
+    /// (ADR-014). On unless the user turns it off.
+    pub check_for_updates: bool,
 }
 
 impl Default for Settings {
@@ -102,6 +105,7 @@ impl Default for Settings {
             download_folder: None,
             lists_off: Vec::new(),
             graphics_acceleration: None,
+            check_for_updates: true,
         }
     }
 }

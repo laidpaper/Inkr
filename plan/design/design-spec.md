@@ -223,5 +223,5 @@ controls are **colored circles** (macOS/Linux style, not the Windows caption but
 
 ## 9. Later (not now)
 - **Compact density** setting: tab strip 36, toolbar 44, omnibox 32, `ui_m` 13, `ui_l` 14.
-- **Sepia** reading variant for reader mode (P9) reusing Paper tokens with Newsreader body text.
+- **Sepia** reading variant for reader mode (P10) reusing Paper tokens with Newsreader body text.
 - Accent color choice in settings (green default; terracotta `#B4532F` / ink blue `#2B4C7E`).

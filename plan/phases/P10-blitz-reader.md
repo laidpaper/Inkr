@@ -1,4 +1,4 @@
-# P9 — Blitz Reader Mode (optional)
+# P10 — Blitz Reader Mode (optional)
 
 **Goal:** A "reader view" that re-renders article content with Blitz (pure Rust HTML/CSS
 engine, no JS) inside GPUI — instant, tiny memory, and drawn by GPUI so it has **no airspace

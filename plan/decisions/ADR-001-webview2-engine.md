@@ -22,5 +22,5 @@ Use **Microsoft WebView2** (Evergreen runtime) as the only engine for general br
 ## Rejected
 - **CEF:** full control but ships 150 MB+ and we'd own Chromium updates.
 - **Servo:** pure Rust but insufficient site compatibility; GPU-texture integration with GPUI is hard.
-- **Blitz:** no JavaScript → unusable for the general web. Used for reader mode only (P9).
+- **Blitz:** no JavaScript → unusable for the general web. Used for reader mode only (P10; numbered P9 until 2026-12-10).
 - **Own engine:** multi-year effort.
